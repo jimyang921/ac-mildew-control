@@ -19,6 +19,50 @@ from .entity import ACEntity
 PARALLEL_UPDATES = 0  # The controller serializes operations for its own room.
 
 
+# The source State mixes entity metadata, standard climate fields and vendor
+# readings. Do not reintroduce hidden controls or override our virtual off state.
+_RESERVED_ATTRIBUTES = frozenset(
+    [
+        "friendly_name",
+        "icon",
+        "entity_picture",
+        "assumed_state",
+        "restored",
+        "supported_features",
+        "device_class",
+        "state_class",
+        "unit_of_measurement",
+        "attribution",
+        "entity_id",
+        "unique_id",
+        "hvac_mode",
+        "hvac_modes",
+        "hvac_action",
+        "temperature",
+        "temperature_unit",
+        "min_temp",
+        "max_temp",
+        "target_temp_step",
+        "target_temp_low",
+        "target_temp_high",
+        "current_temperature",
+        "humidity",
+        "current_humidity",
+        "min_humidity",
+        "max_humidity",
+        "target_humidity_step",
+        "fan_mode",
+        "fan_modes",
+        "preset_mode",
+        "preset_modes",
+        "swing_mode",
+        "swing_modes",
+        "swing_horizontal_mode",
+        "swing_horizontal_modes",
+    ]
+)
+
+
 async def async_setup_entry(
     hass: HomeAssistant,
     entry: ConfigEntry,
@@ -126,7 +170,12 @@ class ACClimate(ACEntity, ClimateEntity):
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        return self.control.attributes
+        vendor = {
+            key: value
+            for key, value in self._source.items()
+            if key not in _RESERVED_ATTRIBUTES
+        }
+        return {**vendor, **self.control.attributes}
 
     async def async_adjust_timer(self, minutes: int, timer: str = "current") -> None:
         """Shift the countdown for the targeted room."""

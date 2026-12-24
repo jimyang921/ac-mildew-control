@@ -163,3 +163,34 @@ async def test_optional_controls_use_validated_service_arguments(climate):
         call("set_swing_horizontal_mode", {"swing_horizontal_mode": "on"}),
         call("set_humidity", {"humidity": 50}),
     ]
+
+
+def test_vendor_attributes_follow_the_unit_without_overwriting_control_state(climate):
+    original = climate.control.state
+    climate.control.state = State(
+        "climate.source",
+        "fan_only",
+        {
+            **original.attributes,
+            "outside_temperature": 32,
+            "runtime_today": 89,
+            "energy_today": 3.1,
+            "custom_reading": 7,
+            "source_climate": "climate.bad",
+            "friendly_name": "Appliance",
+            "icon": "mdi:fan",
+            "restored": True,
+        },
+    )
+    climate.control.drying = True
+    extra = climate.extra_state_attributes
+    assert extra == {
+        "source_climate": "climate.source",
+        "outside_temperature": 32,
+        "runtime_today": 89,
+        "energy_today": 3.1,
+        "custom_reading": 7,
+    }
+    assert climate.hvac_action == HVACAction.OFF
+    climate.control.state = original
+    assert "energy_today" not in climate.extra_state_attributes
