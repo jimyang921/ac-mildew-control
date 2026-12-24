@@ -1,22 +1,45 @@
-# AC Mildew Control（空調防霉控制）2.0 Beta 4
+# AC Mildew Control（空調防霉控制）2.0 Beta 5
 
-V2 是 Home Assistant 自訂整合，Domain 為 `ac_mildew_control`。每台原始冷氣對應一個設定項目、一部虛擬裝置和 15 個實體。原廠整合繼續連接硬體。已在 HA Core 2026.12.3 測試。
+V2 是 Home Assistant 自訂整合，Domain 為 `ac_mildew_control`。每台原始冷氣對應一個設定項目、一部虛擬裝置和 16 個實體。原廠整合繼續連接硬體。已在 HA Core 2026.12.3 測試。
 
 **家中已有 AC Control V1 時**，保留原本的 Template Blueprint、Package、房間管理腳本和 Apple 家庭配件。V2 預設開啟模擬模式，請先用此模式測試。
 
 **僅限從舊 Domain `ac_control` 移轉的 V2 測試者**，請勿同時安裝兩個版本的自訂整合。若尚未建立 V2 設定項目，只需替換自訂整合目錄。若已有 V2 設定項目，請先備份並記錄偏好及引用，結束倒數後再用舊版介面移除該項目，換好目錄並重新啟動 HA Core 後再新增。不同 Domain 之間不會自動搬移設定。不要改動 V1 的 `blueprints/template/JimHome/ac_control.yaml` 或 `packages/ac_control.yaml`。
 
-## 從 Beta 1、2 或 3 升級
+## Beta 5 日常操作
 
-Beta 4 會核對原始冷氣回報，防止舊倒數誤關新送風。無法確認指令時請查看「設定 → 系統 → 維修」和 V2 冷氣的「開發者工具 → 狀態」屬性。**如果升級前還在防霉送風，請等這輪結束再更新。** 舊版沒有保存送風開始時間，Beta 4 遇到無法辨認的實機送風會保留運轉、解除舊倒數並提示。
+### 開機會回到哪個模式
+
+- 一般關機後，V2 優先轉送原機的 `climate.turn_on`。模擬模式或沒有原生開機服務的冷氣，依序選用支援的 `auto`、`cool`、`heat_cool` 或其他可用模式。
+- 例如從除濕進入防霉，等原機確認送風後，V2 會保存原來的 `dry`。防霉中或結束後按 V2 開機，會優先回到除濕。記憶只涵蓋模式，不改寫原機的溫度、風量或擺風。直接操作原始冷氣不會經過這個功能。
+- 明確選擇其他模式優先。確認新模式後即解除舊記憶。模擬與實控分開保存，舊版已完成的防霉無法回推當時模式。
+
+### 在 Dashboard 顯示運轉狀態
+
+將 `sensor.ac_mildew_control_office_unit_operation_status` 加入實體卡，將 `office_unit` 換成該房間實際使用的名稱。自動化請使用英文狀態值，畫面會依 HA 語言翻譯。
+
+- `cool`、`heat`、`dry`、`auto`、`heat_cool`、`fan_only` 和 `off` 顯示原機模式。冷房模式不代表壓縮機正在運轉。
+- `mildew` 表示由 V2 管理的防霉送風，此時 Climate 顯示關機。一般送風是 `fan_only`。若需要穩定判斷防霉是否持續，請使用既有的防霉 Binary Sensor。
+- `shutdown_pending` 表示已排定關機。查看 `actual_hvac_mode` 取得原機模式，查看 `shutdown_state` 或 `mildew_state` 區分執行中、暫停及閒置。剩餘分鐘數沿用兩個倒數 Sensor。
+- 顯示順序為離線 `unavailable`、指令確認 `confirming` 或重試 `retrying`、控制異常 `error`、防霉、已排定關機、原機模式。風量及擺風提示僅列在 `control_issues`，避免遮蔽倒數。其他異常請核對 `last_error` 和 HA 維修通知。
+
+### 不同機型的操作差異
+
+- 原機沒有 `fan_only` 時，`mildew_supported` 為 false。防霉開關、時長、剩餘時間、運轉指示、停止及取消按鈕會顯示不可用。保留實體 ID 和偏好，仍能操作一般空調及定時關機。已在進行的防霉保留停止與取消途徑。
+- 在 V2 Climate 的屬性查看原機額外讀數。Local Daikin 例如 `outside_temperature`、`runtime_today`、`energy_today`。原機未提供的資訊不會自行推算，HA 和 V2 保留欄位優先。
+- 溫度必須符合原機回報的範圍與步階，雙溫度的下限不得高於上限。支援 0.5°C 的大金可設 25.5°C，步階為 1°C 的日立請設 25 或 26°C。合併指定模式與溫度時，若切換後新限制不再允許該溫度，會保留新模式並提示重新設定。
+
+## 從 Beta 1 至 Beta 4 升級
+
+V2 會核對原始冷氣回報，防止舊倒數誤關新送風。無法確認指令時請查看「設定 → 系統 → 維修」和 V2 冷氣的「開發者工具 → 狀態」屬性。**如果升級前還在防霉送風，請等這輪結束再更新。** Beta 1 至 3 沒有保存送風開始時間，V2 遇到無法辨認的實機送風會保留運轉、解除舊倒數並提示。
 
 Beta 3 將新裝置的「倒數調整幅度」從 10 分鐘改為 60 分鐘。已有設定的裝置會保留原值，想改為每次一小時，可在裝置頁直接輸入 60。關機倒數與防霉運轉的預設時長仍分別是 60 和 120 分鐘。
 
-已使用 `ac_mildew_control` 的家庭可保留原本的設定項目、實體 ID 和偏好。先備份，更新整個 `custom_components/ac_mildew_control/` 目錄，確認包含 `services.yaml`、`alerts.py` 和 `feedback.py`。若家中有倒數正在執行或暫停，建議等關機和防霉都結束，再於方便的時段重啟 HA Core。從 Beta 1 升級時，每台會保留原本的 12 個實體並新增 3 個。Beta 2 與 Beta 3 的 15 個實體會全部保留。無須刪除重加或另建 Timer。若只看到 12 個，先核對版本和 HA Core 上次啟動時間。
+已使用 `ac_mildew_control` 的家庭可保留原本的設定項目、實體 ID 和偏好。先備份，更新整個 `custom_components/ac_mildew_control/` 目錄，確認包含 `services.yaml`、`alerts.py`、`feedback.py` 和 `temperature.py`。若家中有倒數正在執行或暫停，建議等關機和防霉都結束，再於方便的時段重啟 HA Core。從 Beta 1 升級會保留 12 個實體，新增 4 個。從 Beta 2 至 4 升級會保留 15 個，新增「運轉狀態」。無須刪除重加或另建 Timer。若少了運轉狀態，先核對檔案版本和 HA Core 上次啟動時間。
 
 ## 第一次安裝
 
-1. 備份 HA。解壓縮 `AC-Mildew-Control-2.0.0-beta.4.zip`，將其中的 `custom_components/ac_mildew_control/` 放到 HA 的 `/config/custom_components/ac_mildew_control/`。確認該目錄下可直接看到 `manifest.json`，保留其他整合及原有 Package。
+1. 備份 HA。解壓縮 `AC-Mildew-Control-2.0.0-beta.5.zip`，將其中的 `custom_components/ac_mildew_control/` 放到 HA 的 `/config/custom_components/ac_mildew_control/`。確認該目錄下可直接看到 `manifest.json`，保留其他整合及原有 Package。
 2. 若已經由 Git 切到含有新版的分支，檔案已就位，跳過複製。若新增整合清單尚未出現「空調防霉控制」，請在方便的時段重新啟動 HA Core。初次手動安裝後，HA 可能要等到重啟才重新掃描。重啟期間橋接服務可能暫時無法使用。
 3. 前往「設定 → 裝置與服務 → 新增整合」，依介面語言搜尋 **空調防霉控制** 或 **AC Mildew Control**。選原廠提供的 climate 實體，例如 `climate.office_unit`。不要選舊版控制實體。輸入房間名稱，例如「書房」。
 4. 保持「模擬模式」開啟。依機型挑選要防霉的模式、風量和擺風。風量與擺風可留空。預設模式是原機支援的冷房、除濕、自動。自動模式若可能用於供暖，可取消勾選。原機沒有送風模式時，關機不會啟動防霉。
@@ -28,7 +51,7 @@ Beta 3 將新裝置的「倒數調整幅度」從 10 分鐘改為 60 分鐘。�
 
 - 舊版繼續控制既有冷氣、面板、睡眠、離家、定時和 Apple 家庭。舊版開關與 Timer 不會同步成新版偏好。
 - 新版預設使用獨立前綴 `ac_mildew_control_`。例如來源是 `climate.office_unit`，新實體預設為 `climate.ac_mildew_control_office_unit`。HA 可能在 ID 已存在時自動加尾碼。模擬時冷氣屬性 `preview` 為 `true`。
-- 裝置預設名稱依 HA 系統語言顯示，例如「書房 · 空調防霉控制 · 模擬模式」或「書房 · AC Mildew Control · Preview」。停用模擬後會移除最後的模式標記，15 個實體的 ID 都會保留。
+- 裝置預設名稱依 HA 系統語言顯示，例如「書房 · 空調防霉控制 · 模擬模式」或「書房 · AC Mildew Control · Preview」。停用模擬後會移除最後的模式標記，16 個實體的 ID 都會保留。
 - 如果目前的舊版控制實體透過 `source_climate` 指向該原機，新版設定精靈會阻止啟用實控。送出實機命令前也會再次確認來源身分和其他控制器。這些檢查無法偵測所有第三方腳本、實體遙控器或原廠 App。
 - 不要為測試改名、刪除或重新配對既有 Apple 家庭配件。跨整合遷移時，沿用 entity_id 或 unique_id 仍無法保證保留 HomeKit 的配件識別。正式移轉前需另作規劃。
 
@@ -109,13 +132,14 @@ cards:
 4. 重新選冷房再關機。防霉中按「停止防霉並關機」會立即結束。若改按「取消防霉倒數並繼續送風」，則會持續送風，後續需自行關機。
 5. 關閉自動防霉，重新選冷房再關機，應直接停機。最後恢復希望保留的偏好。
 
-## 每台裝置的 15 個實體
+## 每台裝置的 16 個實體
 
 下表以來源 `climate.office_unit` 為例。實際 ID 請以 HA 註冊表為準。
 
 | 預設實體 | 功能 |
 | --- | --- |
 | `climate.ac_mildew_control_office_unit` | 模式、電源、調溫及原機支援的其他功能 |
+| `sensor.ac_mildew_control_office_unit_operation_status` | 運轉狀態與指令進度 |
 | `switch.ac_mildew_control_office_unit_mildew` | 是否自動防霉 |
 | `number.ac_mildew_control_office_unit_mildew_minutes` | 下次防霉的分鐘數 |
 | `number.ac_mildew_control_office_unit_shutdown_minutes` | 下次啟動關機倒數的分鐘數 |
@@ -161,6 +185,7 @@ cards:
 
 | 警示 | 建議操作 |
 | --- | --- |
+| `temperature_changed` | 新模式下溫度限制不同，請依新範圍和步階再設定一次。 |
 | `session_changed` | 無法辨認原來那一輪送風。若希望停機，請用 V2 關機。 |
 | `fan_unconfirmed` | 送風未確認，冷氣可能仍在冷房。核對模式和連線後再決定是否關機。 |
 | `off_unconfirmed` | 未確認關機，請查看原機。必要時再次關機。 |
