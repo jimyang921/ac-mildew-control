@@ -39,7 +39,7 @@ class Duration(ACEntity, NumberEntity):
 
     @property
     def available(self) -> bool:
-        return True
+        return self.key != "mildew_minutes" or self.control.mildew_controls_available
 
     @property
     def native_value(self) -> int:

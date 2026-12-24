@@ -66,6 +66,8 @@ class Controller:
         self.preview = entry.options.get("preview", True) is not False
         self.settings = _DEFAULTS.copy()
         self.alerts = Alerts(hass, entry, source)
+        self._supports_drying: bool | None = None
+        self._observe_modes(hass.states.get(source))
         self._resume_mode: str | None = None
         self._fan_since: str | None = None
         self._store = storage(hass, entry)
@@ -124,6 +126,21 @@ class Controller:
     def remaining(self, kind: str) -> int:
         return self._cycle.minutes(time()) if self._owns(kind) else 0
 
+    def _observe_modes(self, state: State | None):
+        if (
+            state
+            and state.state not in (STATE_UNKNOWN, STATE_UNAVAILABLE)
+            and not state.attributes.get("restored")
+            and (modes := state.attributes.get("hvac_modes"))
+        ):
+            self._supports_drying = _FAN in modes
+
+    @property
+    def mildew_controls_available(self) -> bool:
+        # Loss of connectivity is not evidence that capabilities changed.
+        # Always retain the stop/cancel path for an existing cycle.
+        return self._supports_drying is not False or self._owns(MILDEW)
+
     def _will_dry(self, state: State) -> bool:
         modes = self.entry.options.get("drying_modes", ("cool", "dry", "auto"))
         return bool(
@@ -148,7 +165,9 @@ class Controller:
             "last_error": self.alerts.last_error,
             "control_issues": self.alerts.codes,
             "actual_hvac_mode": s.state if s else None,
-            "mildew_enabled": self.settings[MILDEW],
+            "mildew_supported": self._supports_drying,
+            "mildew_enabled": self.settings[MILDEW]
+            and self._supports_drying is not False,
             "will_dry": bool(s and self._will_dry(s)),
         }
         for kind in (MILDEW, SHUTDOWN):
@@ -265,6 +284,7 @@ class Controller:
             return
         lost = None
         new = event.data.get("new_state")
+        self._observe_modes(new)
         # A later manual run supersedes our one-shot return mode, even
         # if another state change arrives before reconciliation runs.
         if (

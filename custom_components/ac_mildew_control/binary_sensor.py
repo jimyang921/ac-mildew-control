@@ -30,5 +30,9 @@ class Drying(ACEntity, BinarySensorEntity):
     _attr_device_class = BinarySensorDeviceClass.RUNNING
 
     @property
+    def available(self) -> bool:
+        return super().available and self.control.mildew_controls_available
+
+    @property
     def is_on(self) -> bool:
         return self.control.drying

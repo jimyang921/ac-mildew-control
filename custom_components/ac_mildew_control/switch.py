@@ -29,7 +29,7 @@ class DryingSwitch(ACEntity, SwitchEntity):
 
     @property
     def available(self) -> bool:
-        return True
+        return self.control.mildew_controls_available
 
     @property
     def is_on(self) -> bool:

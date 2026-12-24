@@ -96,13 +96,16 @@ def _settings(
             errors["preview"] = "busy"
         elif not options["preview"] and has_legacy_owner(flow.hass, state.entity_id):
             errors["preview"] = "legacy_owner"
-        elif creating:
+        else:
+            # An absent field is not an explicit decision to clear user preferences.
+            if not modes:
+                options = {**current, "preview": options["preview"]}
+            if not creating:
+                return flow.async_create_entry(title="", data=options)
             flow._abort_if_unique_id_configured()
             return flow.async_create_entry(
                 title=data["name"], data=data, options=options
             )
-        else:
-            return flow.async_create_entry(title="", data=options)
 
     suggested = current if user_input is None else user_input
     return flow.async_show_form(

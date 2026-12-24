@@ -36,6 +36,11 @@ class CountdownButton(ACEntity, ButtonEntity):
 
     @property
     def available(self) -> bool:
+        if (
+            self.key in ("stop_mildew", "cancel_mildew")
+            and not self.control.mildew_controls_available
+        ):
+            return False
         return self.key in ("cancel_shutdown", "cancel_mildew") or super().available
 
     async def async_press(self) -> None:
