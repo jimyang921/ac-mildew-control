@@ -205,7 +205,7 @@ async def test_live_mid_cycle_preferences_apply_next_time(home):
     await hass.async_block_till_done()
     await control.async_mode("off")
     assert not control.busy
-    assert unit.calls[-2:] == [("mode", "auto"), ("mode", "off")]
+    assert unit.calls[-2:] == [("mode", "cool"), ("mode", "off")]
     await hass.config_entries.async_remove(entry.entry_id)
 
 

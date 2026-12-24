@@ -44,10 +44,13 @@ class Pending:
             return "fan_unconfirmed"
         return "off_unconfirmed" if self.target == "off" else "mode_unconfirmed"
 
+    def matches(self, state: State) -> bool:
+        if self.target == "on":
+            return state.state not in ("off", "unknown", "unavailable")
+        return state.state == self.target
+
     def observe(self, state: State | None) -> None:
-        if not state or (
-            state.state != self.target and signature(state) != self.origin
-        ):
+        if not state or (not self.matches(state) and signature(state) != self.origin):
             self.interrupted = True
 
     def may_retry(self, now: float) -> bool:

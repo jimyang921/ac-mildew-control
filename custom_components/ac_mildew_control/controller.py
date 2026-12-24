@@ -66,6 +66,7 @@ class Controller:
         self.preview = entry.options.get("preview", True) is not False
         self.settings = _DEFAULTS.copy()
         self.alerts = Alerts(hass, entry, source)
+        self._resume_mode: str | None = None
         self._fan_since: str | None = None
         self._store = storage(hass, entry)
         self._saved = {}
@@ -168,6 +169,7 @@ class Controller:
             "preview": self.preview,
             "shadow": self._shadow.copy() if self.preview else {},
             "fan_since": self._fan_since,
+            "resume_mode": self._resume_mode,
             "issues": self.alerts.saved,
             # User mode changes and deferred setpoints never replay on startup.
             "pending": self._pending.target
@@ -202,6 +204,8 @@ class Controller:
         # Never transfer a simulated timer to a real actuator (or vice versa).
         if data.get("preview") is self.preview:
             self.alerts.restore(data.get("issues"))
+            if data.get("resume_mode") in ("cool", "dry", "auto", "heat_cool"):
+                self._resume_mode = data["resume_mode"]
             if self.preview:
                 self._shadow = dict(data.get("shadow", {}))
             if saved := data.get("cycle"):
@@ -261,6 +265,15 @@ class Controller:
             return
         lost = None
         new = event.data.get("new_state")
+        # A later manual run supersedes our one-shot return mode, even
+        # if another state change arrives before reconciliation runs.
+        if (
+            not self.preview
+            and new
+            and new.state not in ("off", STATE_UNKNOWN, STATE_UNAVAILABLE)
+            and (new.state != _FAN or not self.drying)
+        ):
+            self._resume_mode = None
         if self._pending and not self.preview:
             self._pending.observe(new)
         if (
@@ -478,8 +491,8 @@ class Controller:
     async def _dispatch(self, *, scheduled=False):
         request = self._pending
         try:
-            if request.target == "off":
-                await self._send("turn_off")
+            if request.target in ("on", "off"):
+                await self._send(f"turn_{request.target}")
             else:
                 await self._send("set_hvac_mode", hvac_mode=request.target)
         except (ServiceValidationError, Unauthorized):
@@ -495,7 +508,7 @@ class Controller:
             state = self.state
             confirmed = (
                 state
-                and state.state == request.target
+                and request.matches(state)
                 and request.origin[0] != request.target
                 and not request.interrupted
             )
@@ -512,14 +525,17 @@ class Controller:
     async def _check_feedback(self):
         request = self._pending
         state = self.state
-        if state and state.state == request.target and not request.interrupted:
+        if state and request.matches(state) and not request.interrupted:
             self.alerts.resolve(
                 "off_unconfirmed", "fan_unconfirmed", "mode_unconfirmed"
             )
             self._pending = None
             if request.drying:
+                self._resume_mode = request.origin[0]
                 await self._confirm_fan()
             else:
+                if request.target != "off":
+                    self._resume_mode = None
                 if request.target == "off" or self._owns(MILDEW):
                     self._clear()
                 if request.temperature:
@@ -568,6 +584,8 @@ class Controller:
                 return
             if self.preview:
                 self._shadow.setdefault("hvac_mode", s.state)
+            if s.state != "off" and not self.drying:
+                self._resume_mode = None
             if s.state == "off":
                 self.alerts.resolve(
                     "off_unconfirmed", "fan_unconfirmed", "mode_unconfirmed"
@@ -637,12 +655,36 @@ class Controller:
                 await self._request_mode(mode)
 
     async def async_turn_on(self):
-        modes = self._require_state().attributes.get("hvac_modes") or []
-        for mode in ("auto", "cool", "heat_cool", *modes):
-            if mode in modes and mode != "off":
-                await self.async_mode(mode)
+        async with self._transaction():
+            state = self._require_state()
+            modes = state.attributes.get("hvac_modes") or []
+            if self._resume_mode in modes and (self.drying or state.state == "off"):
+                await self._request_mode(self._resume_mode)
                 return
-        raise ServiceValidationError("No operating mode available")
+            if (
+                self._pending
+                and self._pending.drying
+                and self._pending.origin[0] in modes
+            ):
+                await self._request_mode(self._pending.origin[0])
+                return
+            if (
+                not self.preview
+                and state.attributes.get("supported_features", 0) & Feature.TURN_ON
+                and not self.drying
+            ):
+                self._supersede()
+                self._pending = Pending(
+                    "on", signature(state), time() + CONFIRM_SECONDS
+                )
+                await self._dispatch()
+                return
+            # Preview and mode-only devices have no native power result to query.
+            for mode in ("auto", "cool", "heat_cool", *modes):
+                if mode in modes and mode != "off":
+                    await self._request_mode(mode)
+                    return
+            raise ServiceValidationError("No operating mode available")
 
     async def async_command(self, service: str, data: dict):
         async with self._transaction():
