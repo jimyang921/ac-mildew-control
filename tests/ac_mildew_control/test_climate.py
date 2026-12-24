@@ -194,3 +194,33 @@ def test_vendor_attributes_follow_the_unit_without_overwriting_control_state(cli
     assert climate.hvac_action == HVACAction.OFF
     climate.control.state = original
     assert "energy_today" not in climate.extra_state_attributes
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("value", [9.5, 30.5, 24.25, float("nan"), float("inf")])
+async def test_invalid_setpoint_never_changes_mode(climate, value):
+    with pytest.raises(ServiceValidationError):
+        await climate.async_set_temperature(temperature=value, hvac_mode=HVACMode.COOL)
+    climate.control.async_command.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_setpoint_pair_respects_bounds_step_and_order(climate):
+    climate.control.state = State(
+        "climate.source",
+        "heat_cool",
+        {
+            "supported_features": int(Feature.TARGET_TEMPERATURE_RANGE),
+            "min_temp": 16,
+            "max_temp": 32,
+            "target_temp_step": 1,
+            "target_temp_low": 20,
+            "target_temp_high": 25,
+        },
+    )
+    for low, high in [(15, 24), (20, 33), (21, 22.5), (26, 23)]:
+        with pytest.raises(ServiceValidationError):
+            await climate.async_set_temperature(
+                target_temp_low=low, target_temp_high=high
+            )
+    climate.control.async_command.assert_not_awaited()

@@ -30,6 +30,7 @@ from .const import ADJUST_STEP, DOMAIN, DURATION_LIMITS, MILDEW, SHUTDOWN
 from .countdown import Countdown
 from .feedback import CONFIRM_SECONDS, Pending, signature
 from .sources import has_legacy_owner, is_proxy, resolve_source
+from .temperature import validate_temperature
 
 _LOGGER = logging.getLogger(__name__)
 _DEFAULTS = {
@@ -559,7 +560,14 @@ class Controller:
                 if request.target == "off" or self._owns(MILDEW):
                     self._clear()
                 if request.temperature:
-                    await self._send("set_temperature", **request.temperature)
+                    # A mode change may also change temperature limits or step.
+                    try:
+                        validate_temperature(state.attributes, request.temperature)
+                    except ServiceValidationError:
+                        self.alerts.report("temperature_changed")
+                    else:
+                        await self._send("set_temperature", **request.temperature)
+                        self.alerts.resolve("temperature_changed")
             return
         request.observe(state)
         now = time()
@@ -718,6 +726,8 @@ class Controller:
                     self._airflow.pop(key, None)
                     self.alerts.resolve(f"{key}_setting_unconfirmed")
             await self._send(service, **data)
+            if service == "set_temperature":
+                self.alerts.resolve("temperature_changed")
 
     async def async_setting(self, key: str, value):
         async with self._transaction(edit=True):

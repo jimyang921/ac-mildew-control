@@ -194,6 +194,9 @@
     },
     "storage_unverified": {
       "message": "Could not verify the saved countdown or setting. Check Home Assistant storage and the original unit."
+    },
+    "invalid_temperature": {
+      "message": "Check the original unit's temperature limits, step and the order of the low and high setpoints."
     }
   },
   "issues": {
@@ -224,6 +227,10 @@
     "swing_setting_unconfirmed": {
       "title": "Check drying swing on {source}",
       "description": "The reported swing did not match the selected setting. The timer was kept. Check the swing options for fan-only mode or leave swing unset."
+    },
+    "temperature_changed": {
+      "title": "Set the temperature again on {source}",
+      "description": "The new mode has different temperature constraints. The mode was kept. Choose a temperature within the new limits and step."
     }
   }
 }

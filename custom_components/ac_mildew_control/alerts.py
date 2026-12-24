@@ -15,6 +15,7 @@ _RECOVERABLE = frozenset(
         "fan_unconfirmed",
         "session_changed",
         "mode_unconfirmed",
+        "temperature_changed",
         "fan_setting_unconfirmed",
         "swing_setting_unconfirmed",
     }

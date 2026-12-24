@@ -15,6 +15,7 @@ from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .entity import ACEntity
+from .temperature import validate_temperature
 
 PARALLEL_UPDATES = 0  # The controller serializes operations for its own room.
 
@@ -210,6 +211,7 @@ class ACClimate(ACEntity, ClimateEntity):
             raise ServiceValidationError(
                 "Unsupported temperature target for this climate"
             )
+        validate_temperature(self._source, data)
         if (mode := kwargs.get("hvac_mode")) is not None:
             if mode not in self.hvac_modes:
                 raise ServiceValidationError("Unsupported HVAC mode for this climate")

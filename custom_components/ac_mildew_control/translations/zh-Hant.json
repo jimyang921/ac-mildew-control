@@ -194,6 +194,9 @@
     },
     "storage_unverified": {
       "message": "無法確認倒數或設定已保存。請檢查 Home Assistant 儲存空間與原機狀態。"
+    },
+    "invalid_temperature": {
+      "message": "請依原機的溫度範圍與調整幅度設定，並確認下限不高於上限。"
     }
   },
   "issues": {
@@ -224,6 +227,10 @@
     "swing_setting_unconfirmed": {
       "title": "請核對 {source} 的防霉擺風",
       "description": "原機回報的擺風與防霉設定不同。倒數已保留。請確認送風模式支援的擺風，也可以在設定中取消指定擺風。"
+    },
+    "temperature_changed": {
+      "title": "請重新設定 {source} 的溫度",
+      "description": "切換模式後，原機的溫度限制已變更。已保留新模式，請依新的範圍和調整幅度重新設定溫度。"
     }
   }
 }

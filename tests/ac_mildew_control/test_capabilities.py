@@ -38,3 +38,24 @@ async def test_no_fan_disables_only_mildew_entities_and_recovers(home):
     assert hass.states.is_state(f"switch.{BASE}_mildew", "on")
     await call(hass, CLIMATE, "set_hvac_mode", hvac_mode="cool")
     assert hass.states.get(CLIMATE).attributes["will_dry"]
+
+
+async def test_changed_resolution_after_mode_feedback_withholds_temperature(
+    home, monkeypatch
+):
+    hass, unit = home
+    unit._attr_target_temperature_step = 0.5
+    unit.async_write_ha_state()
+    await create(hass, unit.entity_id, preview=False)
+    change = unit.async_set_hvac_mode
+
+    async def switch(mode):
+        unit._attr_target_temperature_step = 1
+        await change(mode)
+
+    monkeypatch.setattr(unit, "async_set_hvac_mode", switch)
+    await call(hass, CLIMATE, "set_temperature", temperature=24.5, hvac_mode="auto")
+    assert unit.calls == [("mode", "auto")]
+    assert hass.states.get(CLIMATE).attributes["last_error"] == "temperature_changed"
+    await call(hass, CLIMATE, "set_temperature", temperature=25)
+    assert hass.states.get(CLIMATE).attributes["last_error"] is None
