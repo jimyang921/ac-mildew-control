@@ -1,0 +1,212 @@
+{
+  "title": "AC Mildew Control",
+  "config": {
+    "step": {
+      "user": {
+        "title": "Add an air conditioner",
+        "description": "Choose a climate entity from the original integration. You can test AC Mildew Control in simulation mode first.",
+        "data": {
+          "source": "Source climate entity",
+          "name": "Display name"
+        },
+        "data_description": {
+          "source": "If you already use the V1 template, select its original climate entity.",
+          "name": "For example, Living room test"
+        }
+      },
+      "settings": {
+        "title": "Operating settings",
+        "description": "Source: {source}. Units without fan-only mode turn off immediately. You can change the drying switch and duration from the device page.",
+        "data": {
+          "preview": "Simulation mode",
+          "drying_modes": "Modes that trigger drying on shutdown",
+          "fan": "Drying fan speed",
+          "swing": "Drying swing mode"
+        },
+        "data_description": {
+          "preview": "Keep this on to simulate controls and countdowns without sending commands to the unit. Turning it off allows AC Mildew Control to operate the actual unit.",
+          "drying_modes": "Choose when to run fan-only drying. Automatic mode may also include heating.",
+          "fan": "Leave empty to keep the current fan setting.",
+          "swing": "Leave empty to keep the current swing setting."
+        }
+      }
+    },
+    "error": {
+      "invalid_name": "Enter a display name.",
+      "invalid_source": "Choose an available source climate entity from the original integration.",
+      "legacy_owner": "Another controller already manages this unit. Keep simulation mode enabled until the other controller has been retired.",
+      "capabilities_changed": "The available modes changed. Review the choices and try again."
+    },
+    "abort": {
+      "already_configured": "This unit has already been added to AC Mildew Control.",
+      "source_unavailable": "The original climate entity is missing, offline or no longer valid. Check it and start again."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Operating settings",
+        "description": "Source: {source}. Units without fan-only mode turn off immediately. You can change the drying switch and duration from the device page.",
+        "data": {
+          "preview": "Simulation mode",
+          "drying_modes": "Modes that trigger drying on shutdown",
+          "fan": "Drying fan speed",
+          "swing": "Drying swing mode"
+        },
+        "data_description": {
+          "preview": "Keep this on to simulate controls and countdowns without sending commands to the unit. Turning it off allows AC Mildew Control to operate the actual unit.",
+          "drying_modes": "Choose when to run fan-only drying. Automatic mode may also include heating.",
+          "fan": "Leave empty to keep the current fan setting.",
+          "swing": "Leave empty to keep the current swing setting."
+        }
+      }
+    },
+    "error": {
+      "legacy_owner": "Another controller already manages this unit. Keep simulation mode enabled until the other controller has been retired.",
+      "capabilities_changed": "The available modes changed. Review the choices and try again.",
+      "busy": "Finish or cancel both countdowns before switching simulation mode."
+    },
+    "abort": {
+      "source_unavailable": "The original climate entity is missing, offline or no longer valid. Check it and start again."
+    }
+  },
+  "selector": {
+    "drying_modes": {
+      "options": {
+        "cool": "Cool",
+        "dry": "Dry",
+        "auto": "Automatic",
+        "heat_cool": "Heating and cooling"
+      }
+    },
+    "timer": {
+      "options": {
+        "current": "Current countdown",
+        "shutdown": "Shutdown only",
+        "mildew": "Drying only"
+      }
+    }
+  },
+  "device": {
+    "preview": {
+      "name": "{room} · AC Mildew Control · Preview"
+    },
+    "controller": {
+      "name": "{room} · AC Mildew Control"
+    }
+  },
+  "entity": {
+    "switch": {
+      "mildew": {
+        "name": "Automatic drying"
+      }
+    },
+    "number": {
+      "mildew_minutes": {
+        "name": "Next drying duration"
+      },
+      "shutdown_minutes": {
+        "name": "Next shutdown delay"
+      },
+      "adjust_step_minutes": {
+        "name": "Countdown adjustment step"
+      }
+    },
+    "binary_sensor": {
+      "drying": {
+        "name": "Drying in progress"
+      }
+    },
+    "sensor": {
+      "mildew_remaining": {
+        "name": "Drying time remaining"
+      },
+      "shutdown_remaining": {
+        "name": "Time until shutdown"
+      }
+    },
+    "button": {
+      "start_shutdown": {
+        "name": "Start shutdown timer"
+      },
+      "cancel_shutdown": {
+        "name": "Cancel shutdown timer"
+      },
+      "stop_mildew": {
+        "name": "Stop drying and turn off"
+      },
+      "cancel_mildew": {
+        "name": "Cancel drying timer and keep fan running"
+      },
+      "pause_resume": {
+        "name": "Pause or resume current countdown"
+      },
+      "increase_timer": {
+        "name": "Increase countdown"
+      },
+      "decrease_timer": {
+        "name": "Decrease countdown"
+      }
+    }
+  },
+  "services": {
+    "adjust_timer": {
+      "name": "Adjust countdown",
+      "description": "Change the remaining shutdown or drying time without resuming a paused countdown or changing future durations.",
+      "fields": {
+        "minutes": {
+          "name": "Minutes to add or subtract",
+          "description": "Enter a nonzero whole number. Use 30 to add half an hour or -10 to subtract ten minutes."
+        },
+        "timer": {
+          "name": "Countdown",
+          "description": "Use the current countdown or require a specific kind to prevent late actions from changing a different countdown."
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "no_countdown": {
+      "message": "There is no adjustable countdown. Start a shutdown timer or check that drying is still in progress."
+    },
+    "wrong_countdown": {
+      "message": "The current countdown is of a different kind. Its time has been left unchanged."
+    },
+    "adjust_out_of_range": {
+      "message": "Time remaining must be positive and at most 24 hours. Use the cancel or stop button to end a countdown."
+    },
+    "storage_unverified": {
+      "message": "Could not verify the saved countdown or setting. Check Home Assistant storage and the original unit."
+    }
+  },
+  "issues": {
+    "session_changed": {
+      "title": "Check the current fan session on {source}",
+      "description": "The air conditioner may be running a new fan session. The old drying timer was released without sending a stop command. Check the unit and turn it off or set a new shutdown timer if needed."
+    },
+    "storage_unverified": {
+      "title": "Check storage for {source}",
+      "description": "The latest countdown or setting could not be verified after saving. Check available space and write access, then check the original unit and timer before retrying."
+    },
+    "off_unconfirmed": {
+      "title": "Check whether {source} is off",
+      "description": "The original air conditioner has not confirmed shutdown. Automatic attempts have stopped. Check the unit and turn it off again if needed."
+    },
+    "fan_unconfirmed": {
+      "title": "Check drying on {source}",
+      "description": "The original air conditioner did not confirm fan-only mode. Automatic attempts have stopped. Check whether cooling is still running. No additional shutdown will be sent for this cycle."
+    },
+    "mode_unconfirmed": {
+      "title": "Check the mode on {source}",
+      "description": "The requested mode was not confirmed. Any temperature included with the request was withheld. If the original drying session is still active, its stop time is unchanged."
+    },
+    "fan_setting_unconfirmed": {
+      "title": "Check drying fan speed on {source}",
+      "description": "The reported speed did not match the selected drying speed. The timer was kept. Check whether the device supports that speed while running the fan, or leave fan speed unset."
+    },
+    "swing_setting_unconfirmed": {
+      "title": "Check drying swing on {source}",
+      "description": "The reported swing did not match the selected setting. The timer was kept. Check the swing options for fan-only mode or leave swing unset."
+    }
+  }
+}

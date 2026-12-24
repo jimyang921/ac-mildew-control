@@ -1,0 +1,22 @@
+{
+  "entity": {
+    "button": {
+      "increase_timer": {
+        "default": "mdi:timer-plus-outline"
+      },
+      "decrease_timer": {
+        "default": "mdi:timer-minus-outline"
+      }
+    },
+    "number": {
+      "adjust_step_minutes": {
+        "default": "mdi:timer-edit-outline"
+      }
+    }
+  },
+  "services": {
+    "adjust_timer": {
+      "service": "mdi:timer-edit"
+    }
+  }
+}

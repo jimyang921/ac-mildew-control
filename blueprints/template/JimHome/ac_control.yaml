@@ -1,0 +1,209 @@
+blueprint:
+  name: AC Control｜冷氣控制
+  description: >-
+    每房一個控制實體。防霉送風時回報關閉，重複關機不會中止倒數。
+    自動防霉及時長只在下一次關機時讀取。
+  domain: template
+  input:
+    proxy_entity_id:
+      name: 空調控制實體的預設 ID
+      description: 首次建立時使用，請填完整的 climate 實體 ID。
+      selector:
+        text:
+    climate_entity:
+      name: 原始冷氣
+      selector:
+        entity:
+          domain: climate
+    mildew_timer:
+      name: 防霉運轉計時器
+      selector:
+        entity:
+          domain: timer
+    shutdown_timer:
+      name: 定時關機計時器
+      selector:
+        entity:
+          domain: timer
+
+    drying_enabled:
+      name: 自動防霉開關
+      selector:
+        entity:
+          domain: input_boolean
+    drying_duration:
+      name: 防霉時間選單
+      selector:
+        entity:
+          domain: input_select
+    fan_setting:
+      name: 防霉風量（空白沿用原值）
+      default: ""
+      selector:
+        text:
+    swing_setting:
+      name: 防霉擺風（空白沿用原值）
+      default: ""
+      selector:
+        text:
+    drying_modes:
+      name: 關機後需要防霉的模式
+      default: [cool, dry, auto]
+    min_temp:
+      name: 最低設定溫度
+      default: 16
+    max_temp:
+      name: 最高設定溫度
+      default: 30
+    step:
+      name: 溫度步階
+      default: 1
+    unit:
+      name: 溫度單位
+      default: "°C"
+
+variables:
+  ac: !input climate_entity
+  enabled_entity: !input drying_enabled
+  duration_entity: !input drying_duration
+  fan_setting: !input fan_setting
+  swing_setting: !input swing_setting
+  drying_modes: !input drying_modes
+  mildew: !input mildew_timer
+  shutdown: !input shutdown_timer
+
+climate:
+  default_entity_id: !input proxy_entity_id
+  availability: "{{ has_value(ac) }}"
+  optimistic: false
+  hvac_modes: "{{ state_attr(ac, 'hvac_modes') or ['off'] }}"
+  hvac_mode: >-
+    {{ 'off' if is_state(ac, 'fan_only')
+        and states(mildew) in ['active', 'paused']
+        else states(ac) }}
+  attributes:
+    # 面板讀取實際運轉狀態。標準 HVAC 模式在防霉時仍回報 off。
+    mildew_switch: "{{ enabled_entity }}"
+    mildew_enabled: "{{ is_state(enabled_entity, 'on') }}"
+    mildew_duration_entity: "{{ duration_entity }}"
+    mildew_duration: "{{ states(duration_entity) }}"
+    will_dry: >-
+      {{ is_state(enabled_entity, 'on') and states(ac) in drying_modes
+         and 'fan_only' in (state_attr(ac, 'hvac_modes') or [])
+         and is_state(mildew, 'idle') and has_value(duration_entity) }}
+    actual_hvac_mode: "{{ states(ac) }}"
+    source_climate: "{{ ac }}"
+    mildew_timer: "{{ mildew }}"
+    mildew_state: "{{ states(mildew) }}"
+    mildew_remaining: "{{ state_attr(mildew, 'remaining') if is_state(mildew, 'paused') else none }}"
+    shutdown_timer: "{{ shutdown }}"
+    shutdown_state: "{{ states(shutdown) }}"
+    shutdown_active: "{{ is_state(shutdown, 'active') }}"
+    shutdown_finishes_at: "{{ state_attr(shutdown, 'finishes_at') }}"
+    shutdown_remaining: "{{ state_attr(shutdown, 'remaining') if is_state(shutdown, 'paused') else none }}"
+    mildew_active: "{{ is_state(ac, 'fan_only') and is_state(mildew, 'active') }}"
+    mildew_finishes_at: "{{ state_attr(mildew, 'finishes_at') }}"
+  temperature_unit: !input unit
+  min_temperature: !input min_temp
+  max_temperature: !input max_temp
+  target_temperature_step: !input step
+  current_temperature: "{{ state_attr(ac, 'current_temperature') }}"
+  current_humidity: "{{ state_attr(ac, 'current_humidity') }}"
+  target_temperature: "{{ state_attr(ac, 'temperature') }}"
+  # HA 亦宣告雙設定點。單設定點機型的兩個值都跟隨實機。
+  target_temperature_high: "{{ state_attr(ac, 'temperature') }}"
+  target_temperature_low: "{{ state_attr(ac, 'temperature') }}"
+  fan_modes: "{{ state_attr(ac, 'fan_modes') or [] }}"
+  fan_mode: "{{ state_attr(ac, 'fan_mode') }}"
+  swing_modes: "{{ state_attr(ac, 'swing_modes') or [] }}"
+  swing_mode: "{{ state_attr(ac, 'swing_mode') }}"
+  set_hvac_mode:
+    - choose:
+        - conditions:
+            - condition: template
+              value_template: "{{ hvac_mode != 'off' }}"
+          sequence:
+            - action: climate.set_hvac_mode
+              target: {entity_id: !input climate_entity}
+              data: {hvac_mode: "{{ hvac_mode }}"}
+        # 重送一般 OFF 時保護已啟動或暫停的防霉，只有專用停止動作可以中止。
+        - conditions:
+            - condition: template
+              value_template: >-
+                {{ not has_value(ac) or is_state(ac, 'off')
+                   or (is_state(ac, 'fan_only') and states(mildew) in ['active', 'paused']) }}
+          sequence:
+            - stop: 已關機、離線或防霉中
+        - conditions:
+            - condition: template
+              value_template: >-
+                {{ is_state(enabled_entity, 'on') and states(ac) in drying_modes
+                   and 'fan_only' in (state_attr(ac, 'hvac_modes') or [])
+                   and is_state(mildew, 'idle') and has_value(duration_entity) }}
+          sequence:
+            - variables:
+                run_duration: "{{ states(duration_entity) }}"
+            - action: climate.set_hvac_mode
+              target: {entity_id: !input climate_entity}
+              data: {hvac_mode: fan_only}
+            # 先確保倒數啟動，避免風量或擺風失敗導致無限送風。
+            - action: timer.start
+              continue_on_error: true
+              target: {entity_id: !input mildew_timer}
+              data: {duration: "{{ run_duration }}"}
+            - if: "{{ not is_state(mildew, 'active') }}"
+              then:
+                - if: "{{ is_state(ac, 'fan_only') }}"
+                  then:
+                    - action: climate.turn_off
+                      target: {entity_id: !input climate_entity}
+                - stop: 防霉計時器未能啟動
+                  error: true
+            - if: >-
+                {{ fan_setting and fan_setting in (state_attr(ac, 'fan_modes') or [])
+                   and is_state(mildew, 'active') }}
+              then:
+                - action: climate.set_fan_mode
+                  continue_on_error: true
+                  target: {entity_id: !input climate_entity}
+                  data: {fan_mode: "{{ fan_setting }}"}
+            - if: >-
+                {{ swing_setting and swing_setting in (state_attr(ac, 'swing_modes') or [])
+                   and is_state(mildew, 'active') }}
+              then:
+                - action: climate.set_swing_mode
+                  continue_on_error: true
+                  target: {entity_id: !input climate_entity}
+                  data: {swing_mode: "{{ swing_setting }}"}
+      default:
+        - action: climate.turn_off
+          target: {entity_id: !input climate_entity}
+        - if: "{{ states(shutdown) in ['active', 'paused'] }}"
+          then:
+            - action: timer.cancel
+              target: {entity_id: !input shutdown_timer}
+  set_temperature:
+    - action: climate.set_temperature
+      target: {entity_id: !input climate_entity}
+      data:
+        temperature: >-
+          {% set current = state_attr(ac, 'temperature') | float(0) %}
+          {% if temperature is number %}
+            {{ temperature }}
+          {% elif target_temp_low is not number %}
+            {{ target_temp_high }}
+          {% elif target_temp_high is not number %}
+            {{ target_temp_low }}
+          {% elif (target_temp_high - current) | abs > (target_temp_low - current) | abs %}
+            {{ target_temp_high }}
+          {% else %}
+            {{ target_temp_low }}
+          {% endif %}
+  set_fan_mode:
+    - action: climate.set_fan_mode
+      target: {entity_id: !input climate_entity}
+      data: {fan_mode: "{{ fan_mode }}"}
+  set_swing_mode:
+    - action: climate.set_swing_mode
+      target: {entity_id: !input climate_entity}
+      data: {swing_mode: "{{ swing_mode }}"}
