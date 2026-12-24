@@ -123,6 +123,23 @@
       },
       "shutdown_remaining": {
         "name": "Time until shutdown"
+      },
+      "operation_status": {
+        "name": "Operation status",
+        "state": {
+          "off": "Off",
+          "cool": "Cool",
+          "heat": "Heat",
+          "dry": "Dehumidify",
+          "auto": "Auto",
+          "heat_cool": "Heat/cool",
+          "fan_only": "Fan only",
+          "mildew": "Mildew prevention",
+          "shutdown_pending": "Shutdown scheduled",
+          "confirming": "Awaiting confirmation",
+          "retrying": "Retrying",
+          "error": "Control error"
+        }
       }
     },
     "button": {

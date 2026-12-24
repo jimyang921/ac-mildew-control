@@ -83,6 +83,7 @@ async def test_preview_lifecycle(home):
         DRYING,
         ENABLED,
         DURATION,
+        "sensor.ac_mildew_control_office_operation_status",
         "number.ac_mildew_control_office_shutdown_minutes",
         "sensor.ac_mildew_control_office_mildew_remaining",
         "sensor.ac_mildew_control_office_shutdown_remaining",

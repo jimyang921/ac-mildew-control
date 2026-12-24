@@ -99,8 +99,13 @@ async def test_stop_waits_for_off_confirmation_and_retries_only_once(home, monke
         if delay < 60:
             assert attrs["pending_command"] == "off"
             assert attrs["command_attempts"] == (1 if delay < 30 else 2)
+            assert hass.states.is_state(
+                f"sensor.{BASE}_operation_status",
+                "confirming" if delay < 30 else "retrying",
+            )
             assert attrs["mildew_finishes_at"] is not None
     assert attempts == [end, end + 30]
+    assert hass.states.is_state(f"sensor.{BASE}_operation_status", "error")
     assert attrs["last_error"] == "off_unconfirmed"
     assert attrs["pending_command"] is None
     assert hass.states.is_state(CLIMATE, "fan_only")

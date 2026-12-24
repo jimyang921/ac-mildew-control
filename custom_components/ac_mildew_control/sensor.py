@@ -1,4 +1,6 @@
-"""Remaining time on AC Mildew Control's internal countdowns."""
+"""Operation status and remaining time on internal countdowns."""
+
+from typing import ClassVar
 
 from homeassistant.components.sensor import SensorDeviceClass, SensorEntity
 from homeassistant.config_entries import ConfigEntry
@@ -19,7 +21,11 @@ async def async_setup_entry(
 ) -> None:
     """Expose remaining minutes without polling the appliance."""
     async_add_entities(
-        Remaining(entry.runtime_data, kind) for kind in (MILDEW, SHUTDOWN)
+        [
+            OperationStatus(entry.runtime_data, "operation_status"),
+            Remaining(entry.runtime_data, MILDEW),
+            Remaining(entry.runtime_data, SHUTDOWN),
+        ]
     )
 
 
@@ -42,3 +48,47 @@ class Remaining(ACEntity, SensorEntity):
     @property
     def native_value(self) -> int:
         return self.control.remaining(self.kind)
+
+
+class OperationStatus(ACEntity, SensorEntity):
+    """Expose modes, not inferred compressor activity. Keep warnings in details."""
+
+    ac_domain = "sensor"
+    _attr_device_class = SensorDeviceClass.ENUM
+    _attr_options: ClassVar[list[str]] = [
+        "off",
+        "cool",
+        "heat",
+        "dry",
+        "auto",
+        "heat_cool",
+        "fan_only",
+        "mildew",
+        "shutdown_pending",
+        "confirming",
+        "retrying",
+        "error",
+    ]
+
+    @property
+    def native_value(self) -> str | None:
+        state = self.control.state
+        if not state:
+            return None
+        details = self.control.attributes
+        if details["pending_command"]:
+            return "retrying" if details["command_attempts"] > 1 else "confirming"
+        if set(details["control_issues"]) - {
+            "fan_setting_unconfirmed",
+            "swing_setting_unconfirmed",
+        }:
+            return "error"
+        if self.control.drying:
+            return "mildew"
+        if details["shutdown_state"] != "idle":
+            return "shutdown_pending"
+        return state.state if state.state in self._attr_options else None
+
+    @property
+    def extra_state_attributes(self):
+        return self.control.attributes

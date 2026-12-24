@@ -123,6 +123,23 @@
       },
       "shutdown_remaining": {
         "name": "關機剩餘時間"
+      },
+      "operation_status": {
+        "name": "運轉狀態",
+        "state": {
+          "off": "已關機",
+          "cool": "冷房模式",
+          "heat": "暖房模式",
+          "dry": "除濕模式",
+          "auto": "自動模式",
+          "heat_cool": "冷暖模式",
+          "fan_only": "送風模式",
+          "mildew": "防霉運轉中",
+          "shutdown_pending": "已排定關機",
+          "confirming": "等待設備確認",
+          "retrying": "正在重試",
+          "error": "控制異常"
+        }
       }
     },
     "button": {

@@ -49,7 +49,7 @@ async def test_localized_device_and_stable_entity_ids(
 
     def identities(expected_name):
         rows = er.async_entries_for_config_entry(registry, entry.entry_id)
-        assert len(rows) == 15
+        assert len(rows) == 16
         assert all(row.platform == DOMAIN for row in rows)
         assert all(
             row.entity_id.split(".")[1].startswith(f"{DOMAIN}_office_unit")
@@ -77,6 +77,17 @@ async def test_localized_device_and_stable_entity_ids(
     ):
         row = registry.async_get(f"{platform}.{DOMAIN}_office_unit_{key}")
         assert row.original_name == name
+    status = registry.async_get(f"sensor.{DOMAIN}_office_unit_operation_status")
+    assert status.original_name == (
+        "運轉狀態" if language == "zh-Hant" else "Operation status"
+    )
+    labels = await translation.async_get_translations(
+        hass, language, "entity", {DOMAIN}
+    )
+    for option in hass.states.get(status.entity_id).attributes["options"]:
+        assert labels[
+            f"component.{DOMAIN}.entity.sensor.operation_status.state.{option}"
+        ]
     icons = (await async_get_icons(hass, "entity", {DOMAIN}))[DOMAIN]
     assert icons["button"]["increase_timer"]["default"] == "mdi:timer-plus-outline"
     assert icons["button"]["decrease_timer"]["default"] == "mdi:timer-minus-outline"
