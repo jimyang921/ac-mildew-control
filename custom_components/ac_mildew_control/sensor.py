@@ -79,6 +79,7 @@ class OperationStatus(ACEntity, SensorEntity):
         if details["pending_command"]:
             return "retrying" if details["command_attempts"] > 1 else "confirming"
         if set(details["control_issues"]) - {
+            "drying_skipped",
             "fan_setting_unconfirmed",
             "swing_setting_unconfirmed",
         }:

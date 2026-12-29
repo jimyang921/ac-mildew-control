@@ -11,7 +11,7 @@ from time import time
 from homeassistant.components.climate import ClimateEntityFeature as Feature
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN
-from homeassistant.core import HomeAssistant, State, callback
+from homeassistant.core import CoreState, HomeAssistant, State, callback
 from homeassistant.exceptions import (
     HomeAssistantError,
     ServiceValidationError,
@@ -40,6 +40,14 @@ _DEFAULTS = {
     ADJUST_STEP: 60,
 }
 _FAN = "fan_only"
+
+
+def _reported(state: State | None) -> bool:
+    return (
+        state is not None
+        and state.state not in (STATE_UNAVAILABLE, STATE_UNKNOWN)
+        and not state.attributes.get("restored")
+    )
 
 
 def _valid_setting(key: str, value: object) -> bool:
@@ -71,6 +79,11 @@ class Controller:
         self._observe_modes(hass.states.get(source))
         self._resume_mode: str | None = None
         self._fan_since: str | None = None
+        # The last mode reported, whether reports were then interrupted, and the
+        # new State timestamp if the same mode was found afterwards.
+        self._source_mode: str | None = None
+        self._gap = False
+        self._continued_at: str | None = None
         self._store = storage(hass, entry)
         self._saved = {}
         self._lock = asyncio.Lock()
@@ -88,11 +101,7 @@ class Controller:
     def state(self) -> State | None:
         """The preview follows capabilities and ambient readings, never actuator changes."""
         raw = self.hass.states.get(self.source)
-        if (
-            not raw
-            or raw.state in (STATE_UNAVAILABLE, STATE_UNKNOWN)
-            or raw.attributes.get("restored")
-        ):
+        if not _reported(raw):
             return None
         if not self.preview:
             return raw
@@ -128,13 +137,26 @@ class Controller:
         return self._cycle.minutes(time()) if self._owns(kind) else 0
 
     def _observe_modes(self, state: State | None):
-        if (
-            state
-            and state.state not in (STATE_UNKNOWN, STATE_UNAVAILABLE)
-            and not state.attributes.get("restored")
-            and (modes := state.attributes.get("hvac_modes"))
-        ):
+        if _reported(state) and (modes := state.attributes.get("hvac_modes")):
             self._supports_drying = _FAN in modes
+
+    def _observe_run(self, state: State | None):
+        """Treat the same mode before and after an outage as one run.
+
+        A reconnection or HA restart resets last_changed, so it cannot prove a new
+        run. Wrongly ending someone's fan is milder than leaving a unit on.
+        """
+        if self.preview:
+            return
+        if not _reported(state):
+            self._gap = True
+            return
+        if self._gap and state.state == self._source_mode:
+            self._continued_at = state.last_changed.isoformat()
+            if self._owns(MILDEW) and self._fan_since:
+                self._fan_since = self._continued_at
+        self._gap = False
+        self._source_mode = state.state
 
     @property
     def mildew_controls_available(self) -> bool:
@@ -189,6 +211,7 @@ class Controller:
             "preview": self.preview,
             "shadow": self._shadow.copy() if self.preview else {},
             "fan_since": self._fan_since,
+            "source_mode": self._source_mode if self._cycle else None,
             "resume_mode": self._resume_mode,
             "issues": self.alerts.saved,
             # User mode changes and deferred setpoints never replay on startup.
@@ -231,8 +254,12 @@ class Controller:
             if saved := data.get("cycle"):
                 try:
                     self._cycle = Countdown(**saved)
+                    self._source_mode = data.get("source_mode")
                     if self._owns(MILDEW):
                         self._fan_since = data.get("fan_since")
+                        # Beta 4 and 5 saved the fan session without its mode.
+                        if self._fan_since:
+                            self._source_mode = _FAN
                 except (TypeError, ValueError):
                     _LOGGER.error(
                         "Ignored invalid AC Mildew Control countdown for %s",
@@ -247,6 +274,10 @@ class Controller:
                         if data["pending"] == "off"
                         else "fan_unconfirmed"
                     )
+        # A reload keeps the source State, so its timestamp is still evidence.
+        # A restart recreates it.
+        self._gap = self.hass.state is not CoreState.running
+        self._observe_run(self.hass.states.get(self.source))
         if self.preview and (s := self.state):
             self._shadow.setdefault("hvac_mode", s.state)
         await self._persist()
@@ -286,6 +317,7 @@ class Controller:
         lost = None
         new = event.data.get("new_state")
         self._observe_modes(new)
+        self._observe_run(new)
         # A later manual run supersedes our one-shot return mode, even
         # if another state change arrives before reconciliation runs.
         if (
@@ -440,14 +472,21 @@ class Controller:
             _FAN, signature(state), time() + CONFIRM_SECONDS, drying=True
         )
         try:
-            await self._persist()
-            if not self.preview and (
-                self._pending.interrupted
-                or signature(self._require_state()) != signature(state)
-            ):
+            try:
+                await self._persist()
+            except (OSError, HomeAssistantError):
+                # Drying needs a saved deadline. Turning off does not.
+                saved = False
+            else:
+                saved = True
+            if not self._untouched(self._pending):
                 self._clear()
                 return
-            await self._dispatch(scheduled=scheduled)
+            if saved:
+                await self._dispatch(scheduled=scheduled)
+            else:
+                self._clear()
+                await self._request_off(scheduled=scheduled)
         except Exception:
             if not self.drying:
                 self._clear()
@@ -455,8 +494,20 @@ class Controller:
                     self._cycle = previous
             raise
 
+    def _untouched(self, request: Pending) -> bool:
+        """Whether the source still is as it was when the request was made."""
+        if self.preview:
+            return True
+        state = self.state
+        return (
+            state is not None
+            and not request.interrupted
+            and signature(state) == request.origin
+        )
+
     async def _confirm_fan(self):
         self._pending = None
+        self.alerts.resolve("drying_skipped")
         if not self.preview:
             self._fan_since = self._require_state().last_changed.isoformat()
         for key in ("fan", "swing"):
@@ -501,11 +552,14 @@ class Controller:
                 self._pending = None
             await self._request_off(scheduled=scheduled)
 
-    async def _request_off(self, *, scheduled=False):
+    async def _request_off(self, *, scheduled=False, superseded=None):
         if self._pending:
             return
         self._pending = Pending(
-            "off", signature(self._require_state()), time() + CONFIRM_SECONDS
+            "off",
+            signature(self._require_state()),
+            time() + CONFIRM_SECONDS,
+            superseded=superseded,
         )
         await self._dispatch(scheduled=scheduled)
 
@@ -518,8 +572,7 @@ class Controller:
                 await self._send("set_hvac_mode", hvac_mode=request.target)
         except (ServiceValidationError, Unauthorized):
             # Eligibility failures cannot be corrected by retrying.
-            self._fail_request(request)
-            if not scheduled:
+            if not await self._fail_request(request, scheduled) and not scheduled:
                 raise
             return
         except (HomeAssistantError, OSError) as err:
@@ -535,8 +588,9 @@ class Controller:
             )
             if not confirmed:
                 if not scheduled and isinstance(err, HomeAssistantError):
-                    self._fail_request(request)
-                    raise
+                    if not await self._fail_request(request, scheduled):
+                        raise
+                    return
                 _LOGGER.warning(
                     "No acknowledgement from %s for %s", self.source, request.target
                 )
@@ -547,8 +601,13 @@ class Controller:
         request = self._pending
         state = self.state
         if state and request.matches(state) and not request.interrupted:
+            if not self.preview and not request.settled(state, time()):
+                return
             self.alerts.resolve(
-                "off_unconfirmed", "fan_unconfirmed", "mode_unconfirmed"
+                "off_unconfirmed",
+                "fan_unconfirmed",
+                "mode_unconfirmed",
+                "shutdown_skipped",
             )
             self._pending = None
             if request.drying:
@@ -579,9 +638,11 @@ class Controller:
             request.attempts += 1
             await self._dispatch(scheduled=True)
             return
-        self._fail_request(request)
+        await self._fail_request(request, scheduled=True)
 
-    def _fail_request(self, request: Pending):
+    async def _fail_request(self, request: Pending, scheduled: bool) -> bool:
+        """Give up on a request. Return whether turning off replaced failed drying."""
+        untouched = self._untouched(request)
         self._pending = None
         state = self.state
         if (
@@ -591,8 +652,14 @@ class Controller:
             or (state and state.state == "off")
         ):
             self._clear()
+        if request.drying and untouched:
+            # The user asked for off. Drying is only an extra step before it.
+            self.alerts.report("drying_skipped")
+            await self._request_off(scheduled=scheduled)
+            return True
         if not state or state.state != "off" or request.target != "off":
             self.alerts.report(request.issue)
+        return False
 
     async def async_reconcile(self, lost: Countdown | None = None):
         """Handle source feedback, clock ticks and recovery after an HA restart."""
@@ -616,7 +683,10 @@ class Controller:
                 self._resume_mode = None
             if s.state == "off":
                 self.alerts.resolve(
-                    "off_unconfirmed", "fan_unconfirmed", "mode_unconfirmed"
+                    "off_unconfirmed",
+                    "fan_unconfirmed",
+                    "mode_unconfirmed",
+                    "shutdown_skipped",
                 )
             if s.state != _FAN:
                 self.alerts.resolve("session_changed")
@@ -625,8 +695,8 @@ class Controller:
             if self._owns(MILDEW):
                 if not self.drying:
                     if s.state == _FAN:
-                        # A reboot or reconnect may also reset last_changed. Do
-                        # not assume a fan observed after a gap is still ours.
+                        # Another mode was reported in between, or an old version
+                        # saved no evidence. This fan is not known to be ours.
                         self.alerts.report("session_changed")
                     self._clear()
                     return
@@ -641,8 +711,13 @@ class Controller:
                     await self._stop_drying(scheduled=True)
                 else:
                     self._clear()
-            elif not self.preview and s.last_changed.timestamp() > self._cycle.deadline:
+            elif (
+                not self.preview
+                and s.last_changed.timestamp() > self._cycle.deadline
+                and s.last_changed.isoformat() != self._continued_at
+            ):
                 # A new session started after a missed deadline. Do not turn it off.
+                self.alerts.report("shutdown_skipped")
                 self._clear()
             else:
                 await self._shutdown(scheduled=True)
@@ -677,7 +752,13 @@ class Controller:
                     and not self._pending.drying
                     and self._pending.target != "off"
                 ):
+                    start = self._pending.target
                     self._supersede()
+                    if self.drying or self._require_state().state == "off":
+                        # The unit may still act on the start. Its current state
+                        # does not make this off redundant.
+                        await self._request_off(superseded=start)
+                        return
                 await self._shutdown()
             else:
                 await self._request_mode(mode)
@@ -786,6 +867,7 @@ class Controller:
                     raise ServiceValidationError(
                         "Start the air conditioner before scheduling shutdown"
                     )
+                self.alerts.resolve("shutdown_skipped")
                 self._cycle = Countdown(
                     SHUTDOWN, time() + self.settings["shutdown_minutes"] * 60
                 )

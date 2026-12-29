@@ -206,7 +206,7 @@
     },
     "storage_unverified": {
       "title": "Check storage for {source}",
-      "description": "The latest countdown or setting could not be verified after saving. Check available space and write access, then check the original unit and timer before retrying."
+      "description": "The latest countdown or setting could not be verified after saving. Turning off still works, without drying. Check available space and write access, then check the original unit and timer before retrying."
     },
     "off_unconfirmed": {
       "title": "Check whether {source} is off",
@@ -231,6 +231,14 @@
     "temperature_changed": {
       "title": "Set the temperature again on {source}",
       "description": "The new mode has different temperature constraints. The mode was kept. Choose a temperature within the new limits and step."
+    },
+    "drying_skipped": {
+      "title": "Drying was skipped on {source}",
+      "description": "The original air conditioner did not switch to fan-only mode, so it was asked to turn off without drying. This notice clears after the next successful drying. If it keeps returning, check whether the unit accepts fan-only mode."
+    },
+    "shutdown_skipped": {
+      "title": "A shutdown timer was skipped on {source}",
+      "description": "The timer ended while the original air conditioner was unreachable, and it is now running in a different mode. It was left running. Turn it off or start a new shutdown timer if needed."
     }
   }
 }

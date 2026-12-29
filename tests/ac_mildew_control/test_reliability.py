@@ -38,7 +38,7 @@ async def test_recovery_leaves_a_different_fan_session_running(home, monkeypatch
     )
 
 
-@pytest.mark.parametrize("operation", ["start", "extend", "cancel", "setting"])
+@pytest.mark.parametrize("operation", ["extend", "cancel", "setting"])
 async def test_silent_write_loss_keeps_the_last_verified_state(
     home, monkeypatch, operation
 ):
@@ -47,8 +47,7 @@ async def test_silent_write_loss_keeps_the_last_verified_state(
 
     hass, unit = home
     entry = await create(hass, unit.entity_id, preview=False)
-    if operation != "start":
-        await call(hass, f"button.{BASE}_start_shutdown", "press")
+    await call(hass, f"button.{BASE}_start_shutdown", "press")
     original = deadline(hass)
     save = Store.async_save
 
@@ -59,9 +58,7 @@ async def test_silent_write_loss_keeps_the_last_verified_state(
     with monkeypatch.context() as patch:
         patch.setattr(Store, "async_save", unavailable_disk)
         with pytest.raises(HomeAssistantError):
-            if operation == "start":
-                await call(hass, CLIMATE, "turn_off")
-            elif operation == "extend":
+            if operation == "extend":
                 await call(hass, CLIMATE, "adjust_timer", minutes=60)
             elif operation == "cancel":
                 await call(hass, f"button.{BASE}_cancel_shutdown", "press")
@@ -490,6 +487,8 @@ async def test_repair_translations(home, language):
         "mode_unconfirmed",
         "session_changed",
         "storage_unverified",
+        "drying_skipped",
+        "shutdown_skipped",
         "fan_setting_unconfirmed",
         "swing_setting_unconfirmed",
     ):

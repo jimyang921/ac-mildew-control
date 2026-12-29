@@ -45,10 +45,18 @@ async def test_delayed_or_missing_fan_feedback(home, monkeypatch):
     assert control.busy and requests == ["fan_only", "fan_only"]
     now += 31
     await control.async_reconcile()
+    # No fan after two attempts, so ask the unit to turn off instead.
+    assert requests == ["fan_only", "fan_only", "off"]
+    assert control.attributes["last_error"] == "drying_skipped"
+    now += 31
+    await control.async_reconcile()
+    now += 31
+    await control.async_reconcile()
     assert not control.busy
-    assert control.attributes["last_error"] == "fan_unconfirmed"
+    assert requests[3:] == ["off"]
+    assert control.attributes["last_error"] == "off_unconfirmed"
     await control.async_mode("off")
-    assert len(requests) == 3
+    assert requests[4:] == ["fan_only"]
     await original("fan_only")
     await hass.async_block_till_done()
     assert control.drying

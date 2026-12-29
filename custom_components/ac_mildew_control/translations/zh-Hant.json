@@ -206,7 +206,7 @@
     },
     "storage_unverified": {
       "title": "請檢查 {source} 的儲存狀態",
-      "description": "無法確認倒數或設定是否已寫入。請檢查 HA 磁碟空間及寫入權限，核對原機和倒數後再操作。"
+      "description": "無法確認倒數或設定是否已寫入。此時按關機會略過防霉並直接關機。請檢查 HA 磁碟空間及寫入權限，核對原機和倒數後再操作。"
     },
     "off_unconfirmed": {
       "title": "請確認 {source} 是否已關機",
@@ -231,6 +231,14 @@
     "temperature_changed": {
       "title": "請重新設定 {source} 的溫度",
       "description": "切換模式後，原機的溫度限制已變更。已保留新模式，請依新的範圍和調整幅度重新設定溫度。"
+    },
+    "drying_skipped": {
+      "title": "{source} 這次沒有防霉",
+      "description": "原機沒有切換到送風，已改為直接要求關機，機內沒有吹乾。下次防霉成功後會自動清除這則通知。若經常出現，請檢查原機能否切換到送風模式。"
+    },
+    "shutdown_skipped": {
+      "title": "{source} 的關機倒數已略過",
+      "description": "倒數到期時原機離線，恢復連線後已是不同的運轉模式，因此保留運轉。若希望停機，請直接關機或重新啟動關機倒數。"
     }
   }
 }

@@ -37,6 +37,8 @@ class Pending:
     interrupted: bool = False
     drying: bool = False
     temperature: dict | None = None
+    # An unreported start that this request to stop has replaced.
+    superseded: str | None = None
 
     @property
     def issue(self) -> str:
@@ -49,7 +51,23 @@ class Pending:
             return state.state not in ("off", "unknown", "unavailable")
         return state.state == self.target
 
+    def settled(self, state: State, now: float) -> bool:
+        """A unit still reporting off may yet act on the start it accepted earlier."""
+        return (
+            self.superseded is None or self.origin[0] != "off" or now >= self.check_at
+        )
+
     def observe(self, state: State | None) -> None:
+        if (
+            self.superseded
+            and state
+            and state.state not in ("off", "unknown", "unavailable")
+            and self.superseded in ("on", state.state)
+        ):
+            # The replaced start has now been reported. Anything after this is new.
+            self.superseded = None
+            self.origin = signature(state)
+            return
         if not state or (not self.matches(state) and signature(state) != self.origin):
             self.interrupted = True
 
