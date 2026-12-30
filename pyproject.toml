@@ -1,0 +1,5 @@
+# Tool settings only. The integration is installed from custom_components.
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+asyncio_default_fixture_loop_scope = "function"

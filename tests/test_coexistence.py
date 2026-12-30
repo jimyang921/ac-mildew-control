@@ -1,4 +1,4 @@
-"""Run the previous Template Blueprint and V2 in one HA with a simulated appliance."""
+"""Run a wrapping template climate and this integration on one simulated appliance."""
 
 from pathlib import Path
 from shutil import copyfile
@@ -11,9 +11,9 @@ from homeassistant.setup import async_setup_component
 @pytest.mark.asyncio
 async def test_original_template_and_preview_share_no_actuators(home):
     hass, unit = home
-    blueprint = Path("blueprints/template/JimHome/ac_control.yaml")
-    # A frozen copy. V1 itself is no longer part of this project.
-    original = Path(__file__).resolve().parent / "fixtures/v1_ac_control.yaml"
+    blueprint = Path("blueprints/template/example/ac_control.yaml")
+    # A template climate that wraps the same unit, like some homes already use.
+    original = Path(__file__).resolve().parent / "fixtures/template_climate.yaml"
     target = Path(hass.config.path(str(blueprint)))
     target.parent.mkdir(parents=True, exist_ok=True)
     copyfile(original, target)
@@ -39,7 +39,7 @@ async def test_original_template_and_preview_share_no_actuators(home):
         "template": [
             {
                 "use_blueprint": {
-                    "path": "JimHome/ac_control.yaml",
+                    "path": "example/ac_control.yaml",
                     "input": old_inputs,
                 },
                 "name": "Existing Office",

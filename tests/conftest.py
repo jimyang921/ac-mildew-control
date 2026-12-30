@@ -87,7 +87,7 @@ async def home(tmp_path):
     components = tmp_path / "custom_components"
     components.mkdir()
     (components / DOMAIN).symlink_to(
-        Path(__file__).resolve().parents[2] / "custom_components" / DOMAIN,
+        Path(__file__).resolve().parents[1] / "custom_components" / DOMAIN,
         target_is_directory=True,
     )
     hass = HomeAssistant(str(tmp_path))
