@@ -13,7 +13,7 @@ ruff format --check custom_components/ac_mildew_control tests/ac_mildew_control
 
 測試在獨立暫存資料夾啟動 HA Core 基本服務和實體註冊表，載入 AC Mildew Control 與記憶體模擬冷氣。並存測試另外載入舊版的 `blueprints/template/JimHome/ac_control.yaml`。時間測試調整整合讀取的時間並卸載及重新載入設定項目，不會操作電腦時鐘、連入正式 HA 或真的等待兩小時。
 
-名稱測試分別以英文及繁體中文建立裝置，核對整合名稱、裝置名稱、Domain、儲存鍵與 17 個實體。只在記憶體模擬冷氣上切換模擬與實控，確認裝置及實體識別維持不變。
+名稱測試分別以英文及繁體中文建立裝置，核對整合名稱、裝置名稱、Domain、儲存鍵與 19 個實體。只在記憶體模擬冷氣上切換模擬與實控，確認裝置及實體識別維持不變。
 
 `test_adjust.py` 透過 HA 的動作與按鈕驗證增減、秒數精度、調整幅度、暫停與重載、跨房隔離、過期指令、到期時點及寫入失敗。舊版資料測試在隔離設定項目載入不含調整幅度的 Beta 1 格式，檢查原有到期時間及偏好。Beta 3 的測試會確認新裝置預設每次加減 60 分鐘，剩餘時間不足或剛好一小時時無法減至零或以下，調整幅度不改寫到期時間，已保存的 10 分鐘設定在重載後仍有效。
 
@@ -63,3 +63,7 @@ HA 重啟案例在測試中以啟動階段重新載入模擬。跨程序的真�
 | `test_setup.py` 的 `test_flow_ownership_and_duplicate` | 設定步驟依原機能力使用不同說明 |
 | `test_reliability.py` 的兩項風量測試 | 只改設定表單的欄位名稱 |
 | `test_status.py` | 取消防霉後再按關機會重新防霉 |
+
+## Beta 8 驗證
+
+`test_timer_contract.py` 核對倒數感測器與 HA 計時器的狀態格式、指定時長的關機倒數、取消、停止防霉、無效要求，以及改名後的對應。`test_identity.py` 和 `test_setup.py` 改為 19 個實體。
