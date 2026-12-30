@@ -265,7 +265,7 @@ async def test_optional_speed_mismatch_never_cancels_drying_or_retries(
     opts = hass.config_entries.options
     form = await opts.async_init(entry.entry_id)
     await opts.async_configure(
-        form["flow_id"], {"preview": False, "drying_modes": ["cool"], "fan": "Auto"}
+        form["flow_id"], {"preview": False, "dry_auto": False, "fan": "Auto"}
     )
     await hass.async_block_till_done()
     unit.calls.clear()
@@ -534,7 +534,7 @@ async def test_airflow_check_does_not_override_manual_v2_fan_choice(home, monkey
     opts = hass.config_entries.options
     form = await opts.async_init(entry.entry_id)
     await opts.async_configure(
-        form["flow_id"], {"preview": False, "drying_modes": ["cool"], "fan": "Quiet"}
+        form["flow_id"], {"preview": False, "dry_auto": False, "fan": "Quiet"}
     )
     await hass.async_block_till_done()
     await call(hass, CLIMATE, "turn_off")

@@ -33,8 +33,8 @@ async def test_source_selection_and_capabilities(home):
         form["flow_id"], {"name": "New room", "source": source}
     )
     schema = form["data_schema"]
-    assert schema({}) == {"preview": True, "drying_modes": ["cool", "dry", "auto"]}
-    for invalid in ({"drying_modes": ["heat"]}, {"fan": "High"}, {"swing": "left"}):
+    assert schema({}) == {"preview": True, "dry_auto": True}
+    for invalid in ({"drying_modes": ["cool"]}, {"fan": "High"}, {"swing": "left"}):
         with pytest.raises(probatio.Invalid):
             schema(invalid)
     flow.async_abort(form["flow_id"])

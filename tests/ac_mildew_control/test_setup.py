@@ -158,8 +158,8 @@ async def test_flow_ownership_and_duplicate(home):
     result = await flow.async_init(DOMAIN, context={"source": "user"})
     assert result["step_id"] == "user"
     result = await flow.async_configure(result["flow_id"], user)
-    assert result["step_id"] == "settings"
-    active = {**OPTIONS, "preview": False}
+    assert result["step_id"] == "settings_mode"
+    active = {"preview": False, "dry_auto": True, "fan": "Quiet", "swing": "off"}
     result = await flow.async_configure(result["flow_id"], active)
     assert result["errors"]["preview"] == "legacy_owner"
     result = await flow.async_configure(result["flow_id"], {})

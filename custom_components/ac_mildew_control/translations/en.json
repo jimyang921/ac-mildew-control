@@ -16,16 +16,46 @@
       },
       "settings": {
         "title": "Operating settings",
-        "description": "Source: {source}. Units without fan-only mode turn off immediately. You can change the drying switch and duration from the device page.",
+        "description": "Source: {source}. Once cooling and dehumidifying add up to the set time, turning off always runs drying. Units without fan-only mode turn off immediately. The set time and the automatic drying switch are on the device page.",
         "data": {
           "preview": "Simulation mode",
-          "drying_modes": "Modes that trigger drying on shutdown",
           "fan": "Drying fan speed",
           "swing": "Drying swing mode"
         },
         "data_description": {
           "preview": "Keep this on to simulate controls and countdowns without sending commands to the unit. Turning it off allows AC Mildew Control to operate the actual unit.",
-          "drying_modes": "Choose when to run fan-only drying. Automatic mode may also include heating.",
+          "fan": "Leave empty to keep the current fan setting.",
+          "swing": "Leave empty to keep the current swing setting."
+        }
+      },
+      "settings_mode": {
+        "title": "Operating settings",
+        "description": "Source: {source}. Once cooling and dehumidifying add up to the set time, turning off always runs drying. This unit does not report what it is actually doing, so automatic mode could be cooling or heating. Choose whether automatic mode also needs drying. The set time and the automatic drying switch are on the device page.",
+        "data": {
+          "preview": "Simulation mode",
+          "dry_auto": "Dry after automatic mode",
+          "dry_heat_cool": "Dry after heating and cooling mode",
+          "fan": "Drying fan speed",
+          "swing": "Drying swing mode"
+        },
+        "data_description": {
+          "preview": "Keep this on to simulate controls and countdowns without sending commands to the unit. Turning it off allows AC Mildew Control to operate the actual unit.",
+          "dry_auto": "Time in automatic mode also counts while this is on. Turn it off if automatic mode is mainly used for heating.",
+          "dry_heat_cool": "Time in heating and cooling mode also counts while this is on.",
+          "fan": "Leave empty to keep the current fan setting.",
+          "swing": "Leave empty to keep the current swing setting."
+        }
+      },
+      "settings_action": {
+        "title": "Operating settings",
+        "description": "Source: {source}. This unit reports what it is actually doing. Once actual cooling and dehumidifying add up to the set time, turning off always runs drying. Automatic mode is judged the same way. The set time and the automatic drying switch are on the device page.",
+        "data": {
+          "preview": "Simulation mode",
+          "fan": "Drying fan speed",
+          "swing": "Drying swing mode"
+        },
+        "data_description": {
+          "preview": "Keep this on to simulate controls and countdowns without sending commands to the unit. Turning it off allows AC Mildew Control to operate the actual unit.",
           "fan": "Leave empty to keep the current fan setting.",
           "swing": "Leave empty to keep the current swing setting."
         }
@@ -46,16 +76,46 @@
     "step": {
       "init": {
         "title": "Operating settings",
-        "description": "Source: {source}. Units without fan-only mode turn off immediately. You can change the drying switch and duration from the device page.",
+        "description": "Source: {source}. Once cooling and dehumidifying add up to the set time, turning off always runs drying. Units without fan-only mode turn off immediately. The set time and the automatic drying switch are on the device page.",
         "data": {
           "preview": "Simulation mode",
-          "drying_modes": "Modes that trigger drying on shutdown",
           "fan": "Drying fan speed",
           "swing": "Drying swing mode"
         },
         "data_description": {
           "preview": "Keep this on to simulate controls and countdowns without sending commands to the unit. Turning it off allows AC Mildew Control to operate the actual unit.",
-          "drying_modes": "Choose when to run fan-only drying. Automatic mode may also include heating.",
+          "fan": "Leave empty to keep the current fan setting.",
+          "swing": "Leave empty to keep the current swing setting."
+        }
+      },
+      "init_mode": {
+        "title": "Operating settings",
+        "description": "Source: {source}. Once cooling and dehumidifying add up to the set time, turning off always runs drying. This unit does not report what it is actually doing, so automatic mode could be cooling or heating. Choose whether automatic mode also needs drying. The set time and the automatic drying switch are on the device page.",
+        "data": {
+          "preview": "Simulation mode",
+          "dry_auto": "Dry after automatic mode",
+          "dry_heat_cool": "Dry after heating and cooling mode",
+          "fan": "Drying fan speed",
+          "swing": "Drying swing mode"
+        },
+        "data_description": {
+          "preview": "Keep this on to simulate controls and countdowns without sending commands to the unit. Turning it off allows AC Mildew Control to operate the actual unit.",
+          "dry_auto": "Time in automatic mode also counts while this is on. Turn it off if automatic mode is mainly used for heating.",
+          "dry_heat_cool": "Time in heating and cooling mode also counts while this is on.",
+          "fan": "Leave empty to keep the current fan setting.",
+          "swing": "Leave empty to keep the current swing setting."
+        }
+      },
+      "init_action": {
+        "title": "Operating settings",
+        "description": "Source: {source}. This unit reports what it is actually doing. Once actual cooling and dehumidifying add up to the set time, turning off always runs drying. Automatic mode is judged the same way. The set time and the automatic drying switch are on the device page.",
+        "data": {
+          "preview": "Simulation mode",
+          "fan": "Drying fan speed",
+          "swing": "Drying swing mode"
+        },
+        "data_description": {
+          "preview": "Keep this on to simulate controls and countdowns without sending commands to the unit. Turning it off allows AC Mildew Control to operate the actual unit.",
           "fan": "Leave empty to keep the current fan setting.",
           "swing": "Leave empty to keep the current swing setting."
         }
@@ -71,14 +131,6 @@
     }
   },
   "selector": {
-    "drying_modes": {
-      "options": {
-        "cool": "Cool",
-        "dry": "Dry",
-        "auto": "Automatic",
-        "heat_cool": "Heating and cooling"
-      }
-    },
     "timer": {
       "options": {
         "current": "Current countdown",

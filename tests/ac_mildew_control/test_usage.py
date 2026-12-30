@@ -144,6 +144,16 @@ async def test_cooling_and_dehumidifying_count_together_but_heating_does_not(roo
     assert room.drying
 
 
+@pytest.mark.parametrize("counted", [True, False])
+async def test_automatic_mode_follows_the_choice_without_an_action(room, counted):
+    await room.start(options={"dry_auto": counted})
+    await room.use("auto", 30)
+    assert room.attrs["mildew_basis"] == "mode"
+    assert room.minutes == (30 if counted else 0)
+    await room.off()
+    assert room.drying == counted
+
+
 async def test_shutdown_timer_uses_the_same_threshold(room):
     await room.start()
     await call(room.hass, f"number.{BASE}_shutdown_minutes", "set_value", value=5)
@@ -216,6 +226,18 @@ async def test_running_unit_is_not_written_to_disk_every_minute(room, monkeypatc
 
 
 # Reported action
+
+
+async def test_reported_action_replaces_the_mode(room):
+    await room.start(options={"dry_auto": False})
+    await room.use("auto", 60, "heating")
+    assert room.minutes == 0
+    await room.use("auto", 10, "cooling")
+    assert room.attrs["mildew_basis"] == "action"
+    await room.use("auto", 30, "idle")
+    assert room.minutes == 10
+    await room.off()
+    assert room.drying
 
 
 @pytest.mark.parametrize("action", ["idle", None])
@@ -321,6 +343,25 @@ async def test_own_fan_or_heating_dries_only_if_it_lasts(room, modes, enough):
         assert room.unit.calls[-1] == ("mode", "off")
 
 
+@pytest.mark.parametrize("gap", ["cool", "off", "outage", "restart", "auto"])
+async def test_interrupted_fan_run_starts_over(room, gap):
+    await room.start(options={"dry_auto": False})
+    await room.use("cool", 20)
+    await room.use("fan_only", 100)
+    if gap == "outage":
+        await room.online(False)
+        await room.online(True)
+    elif gap == "restart":
+        await room.restart()
+    else:
+        await room.source(gap)
+        await room.source("fan_only")
+    await room.pass_time(100)
+    assert room.record == (20, True)
+    await room.pass_time(20)
+    assert room.record == (0, True)
+
+
 async def test_idle_fan_does_not_count_as_drying_with_an_action(room):
     await room.start()
     await room.use("cool", 20, "cooling")
@@ -395,6 +436,28 @@ async def test_new_cooling_after_unconfirmed_stop_needs_drying_again(room, monke
 
 
 # Which mode to resume
+
+
+@pytest.mark.parametrize(
+    ("last", "expected"), [("fan_only", "dry"), ("heat", "heat"), ("auto", "auto")]
+)
+@pytest.mark.parametrize("reload", [True, False])
+async def test_resume_after_drying_from_another_mode(room, last, expected, reload):
+    await room.start(options={"dry_auto": False})
+    await room.use("cool", 10)
+    await room.use("dry", 10)
+    await room.use(last, 5)
+    room.unit.calls.clear()
+    await room.off()
+    assert room.drying
+    # A running fan is taken over. It is not told to do what it already does.
+    assert room.unit.calls == ([] if last == "fan_only" else [("mode", "fan_only")])
+    await room.pass_time(120.1)
+    assert room.hass.states.is_state(room.unit.entity_id, "off")
+    if reload:
+        await room.reload()
+    await call(room.hass, CLIMATE, "turn_on")
+    assert room.hass.states.is_state(room.unit.entity_id, expected)
 
 
 # Outages, restarts and upgrades
@@ -512,6 +575,88 @@ async def test_upgrade_does_not_guess_earlier_operation(room, mode, reliable, la
         await room.online(True)
     assert room.record == (0, reliable)
     assert float(room.hass.states.get(THRESHOLD).state) == 10
+
+
+# Settings form
+
+
+async def test_form_explains_what_the_unit_reports_and_keeps_the_hidden_choice(room):
+    hass = room.hass
+    await room.start()
+    form = await room.configure(dry_auto=False)
+    assert form["step_id"] == "init_mode"
+    assert room.entry.options["drying_modes"] == ["cool", "dry"]
+    await room.use("cool", 1, "cooling")
+    # Idle at the time of opening the form does not bring the choice back.
+    await room.source("cool", "idle")
+    form = await room.configure(fan="Quiet")
+    assert form["step_id"] == "init_action"
+    assert "dry_auto" not in form["data_schema"]({})
+    assert room.entry.options["drying_modes"] == ["cool", "dry"]
+    await room.use("cool", 1)
+    form = await hass.config_entries.options.async_init(room.entry.entry_id)
+    assert form["step_id"] == "init_mode"
+    assert form["data_schema"]({})["dry_auto"] is False
+
+
+async def test_unticked_cooling_is_counted_after_an_upgrade(room):
+    await room.start()
+    room.hass.config_entries.async_update_entry(
+        room.entry, options={**room.entry.options, "drying_modes": ["auto"]}
+    )
+    await room.reload()
+    await room.use("cool", 10)
+    assert room.minutes == 10
+    await room.configure()
+    assert room.entry.options["drying_modes"] == ["cool", "dry", "auto"]
+
+
+async def test_new_unit_that_reports_an_action_gets_the_matching_form(home):
+    hass, unit = home
+    unit._attr_hvac_action = HVACAction.COOLING
+    unit._attr_hvac_modes = [*unit._attr_hvac_modes, HVACMode.HEAT_COOL]
+    unit.async_write_ha_state()
+    flow = hass.config_entries.flow
+    data = {"name": "Room", "source": unit.entity_id}
+
+    async def begin():
+        return await flow.async_init(DOMAIN, context={"source": "user"}, data=data)
+
+    form = await begin()
+    assert form["step_id"] == "settings_action"
+    assert form["data_schema"]({}) == {"preview": True}
+    flow.async_abort(form["flow_id"])
+    unit._attr_hvac_action = None
+    unit.async_write_ha_state()
+    form = await begin()
+    assert form["step_id"] == "settings_mode"
+    assert form["data_schema"]({}) == {
+        "preview": True,
+        "dry_auto": True,
+        "dry_heat_cool": False,
+    }
+    result = await flow.async_configure(form["flow_id"], {"dry_heat_cool": True})
+    assert result["options"]["drying_modes"] == ["cool", "dry", "auto", "heat_cool"]
+    await hass.async_block_till_done()
+
+
+@pytest.mark.parametrize("language", ["en", "zh-Hant"])
+async def test_every_form_is_translated(home, language):
+    from homeassistant.helpers import translation
+
+    hass, _ = home
+    for category, base in (("config", "settings"), ("options", "init")):
+        texts = await translation.async_get_translations(
+            hass, language, category, {DOMAIN}
+        )
+        descriptions = set()
+        for suffix in ("", "_mode", "_action"):
+            prefix = f"component.{DOMAIN}.{category}.step.{base}{suffix}"
+            assert texts[f"{prefix}.title"] and texts[f"{prefix}.data.preview"]
+            assert f"{prefix}.data.drying_modes" not in texts
+            descriptions.add(texts[f"{prefix}.description"])
+            assert (f"{prefix}.data.dry_auto" in texts) == (suffix == "_mode")
+        assert len(descriptions) == 3
 
 
 @pytest.mark.parametrize(

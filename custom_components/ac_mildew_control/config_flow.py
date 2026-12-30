@@ -14,6 +14,7 @@ from homeassistant.helpers import selector
 
 from .const import DOMAIN
 from .sources import has_legacy_owner, is_proxy, resolve_source
+from .usage import ALWAYS_WET, OPTIONAL_WET, confirms_action
 
 
 def _key(source: str) -> str:
@@ -48,24 +49,27 @@ def _settings(
     hvac_modes = state.attributes.get("hvac_modes") or []
     modes = [
         mode
-        for mode in ("cool", "dry", "auto", "heat_cool")
+        for mode in (*ALWAYS_WET, *OPTIONAL_WET)
         if mode in hvac_modes and "fan_only" in hvac_modes
     ]
-    modes_default = [
-        m for m in current.get("drying_modes", ("cool", "dry", "auto")) if m in modes
-    ]
+    # The controller remembers earlier evidence. The current State may be idle.
+    controller = None if creating else getattr(flow.config_entry, "runtime_data", None)
+    by_action = controller.reports_action if controller else confirms_action(state)
+    counted = current.get("drying_modes", ("cool", "dry", "auto"))
+    optional = [] if by_action else [m for m in OPTIONAL_WET if m in modes]
+    step = "settings" if creating else "init"
+    if modes and by_action:
+        step += "_action"
+    elif optional:
+        step += "_mode"
     fields = {
         probatio.Required(
             "preview", default=current.get("preview", True)
         ): selector.BooleanSelector()
     }
-    if modes:
-        fields[probatio.Required("drying_modes", default=modes_default)] = (
-            selector.SelectSelector(
-                selector.SelectSelectorConfig(
-                    options=modes, multiple=True, translation_key="drying_modes"
-                )
-            )
+    for mode in optional:
+        fields[probatio.Required(f"dry_{mode}", default=mode in counted)] = (
+            selector.BooleanSelector()
         )
     choices = {}
     for key in ("fan", "swing"):
@@ -80,18 +84,26 @@ def _settings(
     if user_input is not None:
         options = {
             "preview": user_input.get("preview", current.get("preview", True)),
-            "drying_modes": user_input.get("drying_modes", modes_default),
+            # Hidden choices keep their value, in case the unit stops reporting.
+            "drying_modes": [
+                *ALWAYS_WET,
+                *(
+                    mode
+                    for mode in OPTIONAL_WET
+                    if user_input.get(f"dry_{mode}", mode in counted)
+                ),
+            ],
             "fan": user_input.get("fan", ""),
             "swing": user_input.get("swing", ""),
         }
-        if not set(options["drying_modes"]).issubset(modes) or any(
+        if any(
             options[k] and options[k] not in allowed for k, allowed in choices.items()
         ):
             errors["base"] = "capabilities_changed"
         elif (
             not creating
             and options["preview"] != current.get("preview", True)
-            and getattr(getattr(flow.config_entry, "runtime_data", None), "busy", False)
+            and getattr(controller, "busy", False)
         ):
             errors["preview"] = "busy"
         elif not options["preview"] and has_legacy_owner(flow.hass, state.entity_id):
@@ -109,7 +121,7 @@ def _settings(
 
     suggested = current if user_input is None else user_input
     return flow.async_show_form(
-        step_id="settings" if creating else "init",
+        step_id=step,
         data_schema=flow.add_suggested_values_to_schema(
             probatio.Schema(fields),
             {k: v for k, v in suggested.items() if k in choices and v in choices[k]},
@@ -187,6 +199,10 @@ class ACMildewControlConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     ) -> ConfigFlowResult:
         return _settings(self, self._data, user_input)
 
+    # The same form, explained according to what the unit reports.
+    async_step_settings_mode = async_step_settings
+    async_step_settings_action = async_step_settings
+
 
 class ACMildewControlOptionsFlow(config_entries.OptionsFlowWithReload):
     """Apply changes only to this unit."""
@@ -195,3 +211,6 @@ class ACMildewControlOptionsFlow(config_entries.OptionsFlowWithReload):
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         return _settings(self, self.config_entry.data, user_input)
+
+    async_step_init_mode = async_step_init
+    async_step_init_action = async_step_init
