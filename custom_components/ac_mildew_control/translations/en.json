@@ -195,6 +195,22 @@
           "retrying": "Retrying",
           "error": "Control error"
         }
+      },
+      "mildew_timer": {
+        "name": "Drying timer",
+        "state": {
+          "idle": "Idle",
+          "active": "Active",
+          "paused": "Paused"
+        }
+      },
+      "shutdown_timer": {
+        "name": "Shutdown timer",
+        "state": {
+          "idle": "Idle",
+          "active": "Active",
+          "paused": "Paused"
+        }
       }
     },
     "button": {
@@ -235,6 +251,30 @@
           "description": "Use the current countdown or require a specific kind to prevent late actions from changing a different countdown."
         }
       }
+    },
+    "start_shutdown": {
+      "name": "Start shutdown timer",
+      "description": "Starts or restarts the shutdown countdown while the unit is running.",
+      "fields": {
+        "minutes": {
+          "name": "Minutes",
+          "description": "Whole minutes from 1 to 1440. Leave empty to use the saved shutdown delay."
+        }
+      }
+    },
+    "cancel_timer": {
+      "name": "Cancel countdown",
+      "description": "Cancels a countdown and leaves the unit running as it is. After canceling drying, the fan keeps running.",
+      "fields": {
+        "timer": {
+          "name": "Countdown",
+          "description": "The kind of countdown to cancel. Another kind is left unchanged."
+        }
+      }
+    },
+    "stop_mildew": {
+      "name": "Stop drying and turn off",
+      "description": "Turns off a unit that is being dried. Does nothing otherwise."
     }
   },
   "exceptions": {

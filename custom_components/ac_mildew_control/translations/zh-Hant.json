@@ -195,6 +195,22 @@
           "retrying": "正在重試",
           "error": "控制異常"
         }
+      },
+      "mildew_timer": {
+        "name": "防霉計時",
+        "state": {
+          "idle": "閒置",
+          "active": "計時中",
+          "paused": "已暫停"
+        }
+      },
+      "shutdown_timer": {
+        "name": "關機計時",
+        "state": {
+          "idle": "閒置",
+          "active": "計時中",
+          "paused": "已暫停"
+        }
       }
     },
     "button": {
@@ -235,6 +251,30 @@
           "description": "預設調整目前倒數。指定種類可避免延遲的指令改到另一種倒數。"
         }
       }
+    },
+    "start_shutdown": {
+      "name": "啟動關機倒數",
+      "description": "冷氣運轉時，開始或重新開始關機倒數。",
+      "fields": {
+        "minutes": {
+          "name": "分鐘數",
+          "description": "1 到 1440 的整數分鐘。留空則使用已保存的關機倒數時長。"
+        }
+      }
+    },
+    "cancel_timer": {
+      "name": "取消倒數",
+      "description": "取消倒數，保留目前的運轉。取消防霉後會繼續送風。",
+      "fields": {
+        "timer": {
+          "name": "倒數種類",
+          "description": "要取消的倒數。種類不符時不會變動。"
+        }
+      }
+    },
+    "stop_mildew": {
+      "name": "停止防霉並關機",
+      "description": "將正在防霉的冷氣關機。沒有在防霉時不做任何動作。"
     }
   },
   "exceptions": {

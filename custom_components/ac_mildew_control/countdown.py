@@ -37,6 +37,11 @@ class Countdown:
     def minutes(self, now: float) -> int:
         return ceil(self.seconds(now) / 60)
 
+    def clock(self, now: float) -> str:
+        """Match the H:MM:SS text of Home Assistant timers."""
+        minutes, seconds = divmod(ceil(self.seconds(now)), 60)
+        return f"{minutes // 60}:{minutes % 60:02}:{seconds:02}"
+
     def adjust(self, minutes: int, now: float) -> "Countdown":
         """Move the exact deadline without rounding via the displayed minutes."""
         delta = 60 * minutes

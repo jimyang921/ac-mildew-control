@@ -15,11 +15,28 @@
       "mildew_threshold_minutes": {
         "default": "mdi:water-percent-alert"
       }
+    },
+    "sensor": {
+      "mildew_timer": {
+        "default": "mdi:fan-clock"
+      },
+      "shutdown_timer": {
+        "default": "mdi:timer-outline"
+      }
     }
   },
   "services": {
     "adjust_timer": {
       "service": "mdi:timer-edit"
+    },
+    "start_shutdown": {
+      "service": "mdi:timer-play-outline"
+    },
+    "cancel_timer": {
+      "service": "mdi:timer-off-outline"
+    },
+    "stop_mildew": {
+      "service": "mdi:fan-off"
     }
   }
 }

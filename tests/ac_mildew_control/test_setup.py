@@ -87,6 +87,8 @@ async def test_preview_lifecycle(home):
         "number.ac_mildew_control_office_shutdown_minutes",
         "sensor.ac_mildew_control_office_mildew_remaining",
         "sensor.ac_mildew_control_office_shutdown_remaining",
+        "sensor.ac_mildew_control_office_mildew_timer",
+        "sensor.ac_mildew_control_office_shutdown_timer",
         "button.ac_mildew_control_office_start_shutdown",
         "button.ac_mildew_control_office_cancel_shutdown",
         "button.ac_mildew_control_office_stop_mildew",

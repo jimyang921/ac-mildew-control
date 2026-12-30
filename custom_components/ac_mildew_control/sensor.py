@@ -25,6 +25,8 @@ async def async_setup_entry(
             OperationStatus(entry.runtime_data, "operation_status"),
             Remaining(entry.runtime_data, MILDEW),
             Remaining(entry.runtime_data, SHUTDOWN),
+            TimerState(entry.runtime_data, MILDEW),
+            TimerState(entry.runtime_data, SHUTDOWN),
         ]
     )
 
@@ -48,6 +50,37 @@ class Remaining(ACEntity, SensorEntity):
     @property
     def native_value(self) -> int:
         return self.control.remaining(self.kind)
+
+
+class TimerState(ACEntity, SensorEntity):
+    """Present a countdown with the states and attributes of a timer helper."""
+
+    ac_domain = "sensor"
+    _attr_device_class = SensorDeviceClass.ENUM
+    _attr_options: ClassVar[list[str]] = ["idle", "active", "paused"]
+
+    def __init__(self, controller, kind: str) -> None:
+        super().__init__(controller, f"{kind}_timer")
+        self.kind = kind
+
+    @property
+    def available(self) -> bool:
+        return self.kind != MILDEW or self.control.mildew_controls_available
+
+    @property
+    def native_value(self) -> str:
+        return self.control.timer(self.kind)["state"]
+
+    @property
+    def extra_state_attributes(self):
+        timer = self.control.timer(self.kind)
+        return {
+            "finishes_at": timer["finishes_at"],
+            "remaining": timer["remaining"],
+            "timer_kind": self.kind,
+            # Lets one dashboard card act on whichever room it shows.
+            "climate_entity": self.control.entity_id("climate", "climate"),
+        }
 
 
 class OperationStatus(ACEntity, SensorEntity):

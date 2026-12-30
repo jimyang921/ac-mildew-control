@@ -23,3 +23,38 @@ adjust_timer:
             - current
             - shutdown
             - mildew
+start_shutdown:
+  target:
+    entity:
+      integration: ac_mildew_control
+      domain: climate
+  fields:
+    minutes:
+      example: 30
+      selector:
+        number:
+          min: 1
+          max: 1440
+          step: 1
+          unit_of_measurement: min
+          mode: box
+cancel_timer:
+  target:
+    entity:
+      integration: ac_mildew_control
+      domain: climate
+  fields:
+    timer:
+      default: current
+      selector:
+        select:
+          translation_key: timer
+          options:
+            - current
+            - shutdown
+            - mildew
+stop_mildew:
+  target:
+    entity:
+      integration: ac_mildew_control
+      domain: climate

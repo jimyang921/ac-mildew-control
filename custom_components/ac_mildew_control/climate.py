@@ -182,6 +182,17 @@ class ACClimate(ACEntity, ClimateEntity):
         """Shift the countdown for the targeted room."""
         await self.control.async_adjust_timer(minutes, timer)
 
+    async def async_start_shutdown(self, minutes: int | None = None) -> None:
+        """Start or restart the shutdown countdown, by default with the saved time."""
+        await self.control.async_start_shutdown(minutes)
+
+    async def async_cancel_timer(self, timer: str = "current") -> None:
+        """Drop a countdown and leave the unit running as it is."""
+        await self.control.async_cancel_timer(timer)
+
+    async def async_stop_mildew(self) -> None:
+        await self.control.async_button("stop_mildew")
+
     async def async_turn_on(self) -> None:
         await self.control.async_turn_on()
 

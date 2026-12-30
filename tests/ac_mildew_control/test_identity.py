@@ -49,7 +49,7 @@ async def test_localized_device_and_stable_entity_ids(
 
     def identities(expected_name):
         rows = er.async_entries_for_config_entry(registry, entry.entry_id)
-        assert len(rows) == 17
+        assert len(rows) == 19
         assert all(row.platform == DOMAIN for row in rows)
         assert all(
             row.entity_id.split(".")[1].startswith(f"{DOMAIN}_office_unit")

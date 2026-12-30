@@ -26,8 +26,17 @@ def _signed_minutes(value: object) -> int:
     return int(value)
 
 
+def _duration(value: object) -> int:
+    if type(value) not in (int, float) or not 1 <= value <= MAX_MINUTES:
+        raise probatio.Invalid("Use a whole number of minutes between 1 and 1440")
+    if int(value) != value:
+        raise probatio.Invalid("Use a whole number of minutes between 1 and 1440")
+    return int(value)
+
+
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
-    """Register one action for the integration's own climate entities."""
+    """Register actions for the integration's own climate entities."""
+    timer = probatio.In(("current", SHUTDOWN, MILDEW))
     service.async_register_platform_entity_service(
         hass,
         DOMAIN,
@@ -35,12 +44,23 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         entity_domain=Platform.CLIMATE,
         schema={
             probatio.Required("minutes"): _signed_minutes,
-            probatio.Optional("timer", default="current"): probatio.In(
-                ("current", SHUTDOWN, MILDEW)
-            ),
+            probatio.Optional("timer", default="current"): timer,
         },
         func="async_adjust_timer",
     )
+    for name, schema in (
+        ("start_shutdown", {probatio.Optional("minutes"): _duration}),
+        ("cancel_timer", {probatio.Optional("timer", default="current"): timer}),
+        ("stop_mildew", {}),
+    ):
+        service.async_register_platform_entity_service(
+            hass,
+            DOMAIN,
+            name,
+            entity_domain=Platform.CLIMATE,
+            schema=schema,
+            func=f"async_{name}",
+        )
     return True
 
 

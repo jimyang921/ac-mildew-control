@@ -17,6 +17,7 @@ from homeassistant.exceptions import (
     ServiceValidationError,
     Unauthorized,
 )
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.event import (
     async_call_later,
     async_track_entity_registry_updated_event,
@@ -265,6 +266,9 @@ class Controller:
             "control_issues": self.alerts.codes,
             "actual_hvac_mode": s.state if s else None,
             "mildew_supported": self._supports_drying,
+            "mildew_duration": "{}:{:02}:00".format(
+                *divmod(self.settings["mildew_minutes"], 60)
+            ),
             "mildew_enabled": self.settings[MILDEW]
             and self._supports_drying is not False,
             "mildew_basis": "action" if self._by_action else "mode",
@@ -273,16 +277,36 @@ class Controller:
             "will_dry": bool(s and self._will_dry(s)),
         }
         for kind in (MILDEW, SHUTDOWN):
-            cycle = self._cycle if self._owns(kind) else None
-            result[f"{kind}_state"] = (
-                ("paused" if cycle.paused else "active") if cycle else "idle"
-            )
-            result[f"{kind}_finishes_at"] = (
-                datetime.fromtimestamp(cycle.deadline, UTC).isoformat()
-                if cycle and not cycle.paused
-                else None
-            )
+            timer = self.timer(kind)
+            result[f"{kind}_timer"] = self.entity_id("sensor", f"{kind}_timer")
+            result[f"{kind}_state"] = timer["state"]
+            result[f"{kind}_finishes_at"] = timer["finishes_at"]
+            result[f"{kind}_remaining"] = timer["remaining"]
         return result
+
+    def entity_id(self, domain: str, key: str) -> str | None:
+        """Follow renames of this room's own entities."""
+        return er.async_get(self.hass).async_get_entity_id(
+            domain, DOMAIN, f"{self.entry.entry_id}_{key}"
+        )
+
+    def timer(self, kind: str) -> dict:
+        """Describe a countdown like a Home Assistant timer."""
+        cycle = self._cycle if self._owns(kind) else None
+        if cycle is None:
+            return {"state": "idle", "finishes_at": None, "remaining": None}
+        if cycle.paused:
+            return {
+                "state": "paused",
+                "finishes_at": None,
+                "remaining": cycle.clock(time()),
+            }
+        # Omit the time left. It would change every second.
+        return {
+            "state": "active",
+            "finishes_at": datetime.fromtimestamp(cycle.deadline, UTC).isoformat(),
+            "remaining": None,
+        }
 
     def _snapshot(self):
         return {
@@ -965,22 +989,38 @@ class Controller:
                 # Reconcile now instead of waiting for the offline retry tick.
                 self._changed(None)
 
-    async def async_button(self, key: str):
-        async with self._transaction(edit=key != "stop_mildew"):
-            if key == "start_shutdown":
-                if (
-                    self._pending
-                    or self._owns(MILDEW)
-                    or self._require_state().state == "off"
-                ):
-                    raise ServiceValidationError(
-                        "Start the air conditioner before scheduling shutdown"
-                    )
-                self.alerts.resolve("shutdown_skipped")
-                self._cycle = Countdown(
-                    SHUTDOWN, time() + self.settings["shutdown_minutes"] * 60
+    async def async_start_shutdown(self, minutes: int | None = None):
+        async with self._transaction(edit=True):
+            if (
+                self._pending
+                or self._owns(MILDEW)
+                or self._require_state().state == "off"
+            ):
+                raise ServiceValidationError(
+                    "Start the air conditioner before scheduling shutdown"
                 )
-            elif (
+            self.alerts.resolve("shutdown_skipped")
+            minutes = minutes or self.settings["shutdown_minutes"]
+            self._cycle = Countdown(SHUTDOWN, time() + minutes * 60)
+
+    async def async_cancel_timer(self, timer: str = "current"):
+        async with self._transaction(edit=True):
+            if not self._cycle:
+                raise ServiceValidationError(
+                    translation_domain=DOMAIN, translation_key="no_countdown"
+                )
+            if timer not in ("current", self._cycle.kind):
+                raise ServiceValidationError(
+                    translation_domain=DOMAIN, translation_key="wrong_countdown"
+                )
+            self._clear()
+
+    async def async_button(self, key: str):
+        if key == "start_shutdown":
+            await self.async_start_shutdown()
+            return
+        async with self._transaction(edit=key != "stop_mildew"):
+            if (
                 key == "cancel_shutdown"
                 and self._owns(SHUTDOWN)
                 or key == "cancel_mildew"
