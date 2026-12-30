@@ -21,7 +21,10 @@ async def test_status_distinguishes_manual_fan_from_drying_and_tracks_timer(home
     assert hass.states.is_state(STATUS, "mildew")
     await call(hass, f"button.{BASE}_cancel_mildew", "press")
     assert hass.states.is_state(STATUS, "fan_only")
+    # The coil has not been dried yet, so turning off starts drying again.
     await call(hass, CLIMATE, "turn_off")
+    assert hass.states.is_state(STATUS, "mildew")
+    await call(hass, f"button.{BASE}_stop_mildew", "press")
     assert hass.states.is_state(STATUS, "off")
     hass.states.async_remove(unit.entity_id)
     await hass.async_block_till_done()

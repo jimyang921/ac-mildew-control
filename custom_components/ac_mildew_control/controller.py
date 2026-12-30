@@ -31,6 +31,17 @@ from .countdown import Countdown
 from .feedback import CONFIRM_SECONDS, Pending, signature
 from .sources import has_legacy_owner, is_proxy, resolve_source
 from .temperature import validate_temperature
+from .usage import (
+    ALWAYS_WET,
+    BLOW,
+    OFF,
+    OPTIONAL_WET,
+    WET,
+    Usage,
+    classify,
+    confirms_action,
+    lost_action,
+)
 
 _LOGGER = logging.getLogger(__name__)
 _DEFAULTS = {
@@ -85,6 +96,10 @@ class Controller:
         self._source_mode: str | None = None
         self._gap = False
         self._continued_at: str | None = None
+        # Whether the original unit has proven that it reports real operation.
+        self.reports_action = False
+        self._usage = Usage()
+        self._other_usage: dict = {}
         self._store = storage(hass, entry)
         self._saved = {}
         self._lock = asyncio.Lock()
@@ -160,17 +175,77 @@ class Controller:
         self._source_mode = state.state
 
     @property
+    def _by_action(self) -> bool:
+        # The simulation derives an action from its mode. That is not evidence.
+        return self.reports_action and not self.preview
+
+    @property
+    def _dry_after(self) -> float:
+        return self.settings["mildew_minutes"] * 60
+
+    def _observe_action(self, raw: State | None):
+        if not _reported(raw):
+            return
+        if confirms_action(raw):
+            self.reports_action = True
+        elif lost_action(raw):
+            self.reports_action = False
+
+    def _observe_usage(self, state: State | None):
+        """Attribute the time since the last observation to what the unit was doing."""
+        now = time()
+        if not _reported(state):
+            self._usage.observe(None, now, self._dry_after)
+            return
+        options = self.entry.options.get("drying_modes", ("cool", "dry", "auto"))
+        kind = classify(
+            state,
+            by_action=self._by_action,
+            wet_modes=(*ALWAYS_WET, *(m for m in OPTIONAL_WET if m in options)),
+            managed=self._owns(MILDEW) or self._usage.dried,
+        )
+        self._usage.observe(kind, now, self._dry_after)
+        self._usage.run = None if self.preview else state.last_changed.isoformat()
+        if kind == WET:
+            self._usage.wet_mode = state.state
+
+    def _restore_usage(self, saved: dict):
+        """Continue an interval only if the source State proves nothing happened."""
+        self.reports_action = saved.get("action") is True
+        profile = "preview" if self.preview else "live"
+        # A simulation ends when it is turned off. The real unit's record does not.
+        if self.preview and saved.get("live"):
+            self._other_usage = {"live": saved["live"]}
+        raw = self.hass.states.get(self.source)
+        self._observe_action(raw)
+        state = self.state
+        if usage := Usage.load(saved.get(profile)):
+            self._usage = usage
+            if (
+                self.hass.state is not CoreState.running
+                or state is None
+                or not (self.preview or usage.run == state.last_changed.isoformat())
+            ):
+                usage.interrupt()
+            elif usage.kind == BLOW and self._by_action:
+                # The action may have changed without changing the mode.
+                usage.since = time()
+        self._observe_usage(state)
+
+    @property
     def mildew_controls_available(self) -> bool:
         # Loss of connectivity is not evidence that capabilities changed.
         # Always retain the stop/cancel path for an existing cycle.
         return self._supports_drying is not False or self._owns(MILDEW)
 
     def _will_dry(self, state: State) -> bool:
-        modes = self.entry.options.get("drying_modes", ("cool", "dry", "auto"))
+        """Only accumulated operation matters, not the mode at the time of turning off."""
         return bool(
             self.settings[MILDEW]
-            and state.state in modes
+            and state.state != OFF
+            and not self._owns(MILDEW)
             and _FAN in (state.attributes.get("hvac_modes") or [])
+            and self._usage.due(time(), self.settings[THRESHOLD] * 60)
         )
 
     @property
@@ -192,6 +267,9 @@ class Controller:
             "mildew_supported": self._supports_drying,
             "mildew_enabled": self.settings[MILDEW]
             and self._supports_drying is not False,
+            "mildew_basis": "action" if self._by_action else "mode",
+            "mildew_accumulated_minutes": int(self._usage.total(time()) // 60),
+            "mildew_time_reliable": self._usage.reliable,
             "will_dry": bool(s and self._will_dry(s)),
         }
         for kind in (MILDEW, SHUTDOWN):
@@ -220,6 +298,11 @@ class Controller:
             if self._pending and (self._pending.drying or self._pending.target == "off")
             else None,
             "cycle": asdict(self._cycle) if self._cycle else None,
+            "usage": {
+                **self._other_usage,
+                "action": self.reports_action,
+                "preview" if self.preview else "live": self._usage.dump(),
+            },
         }
 
     async def _persist(self):
@@ -236,6 +319,10 @@ class Controller:
                 )
         except (OSError, HomeAssistantError):
             self.alerts.report("storage_unverified")
+            # Losing wet time only makes the next shutdown less exact. It must not
+            # turn a command that reached the unit into an error.
+            if {**data, "usage": None} == {**self._saved, "usage": None}:
+                return
             raise
         self._saved = data
         self.alerts.resolve("storage_unverified")
@@ -248,7 +335,7 @@ class Controller:
         # Never transfer a simulated timer to a real actuator (or vice versa).
         if data.get("preview") is self.preview:
             self.alerts.restore(data.get("issues"))
-            if data.get("resume_mode") in ("cool", "dry", "auto", "heat_cool"):
+            if data.get("resume_mode") in ("cool", "dry", "auto", "heat_cool", "heat"):
                 self._resume_mode = data["resume_mode"]
             if self.preview:
                 self._shadow = dict(data.get("shadow", {}))
@@ -281,6 +368,8 @@ class Controller:
         self._observe_run(self.hass.states.get(self.source))
         if self.preview and (s := self.state):
             self._shadow.setdefault("hvac_mode", s.state)
+        usage = data.get("usage")
+        self._restore_usage(usage if isinstance(usage, dict) else {})
         await self._persist()
         self.entry.async_on_unload(self.close)
         self.entry.async_on_unload(self.alerts.close)
@@ -319,6 +408,8 @@ class Controller:
         new = event.data.get("new_state")
         self._observe_modes(new)
         self._observe_run(new)
+        self._observe_action(new)
+        self._observe_usage(self.state if self.preview else new)
         # A later manual run supersedes our one-shot return mode, even
         # if another state change arrives before reconciliation runs.
         if (
@@ -370,15 +461,22 @@ class Controller:
             self._cancel_tick = async_call_later(
                 self.hass, max(0.1, self._pending.check_at - time()), self._changed
             )
-        elif self._cycle and self._started:
-            delay = self._cycle.next_tick(time())
-            if self._airflow_check and self.drying:
-                check = max(0.1, self._airflow_check - time())
-                delay = min(check, delay or 60)
-            if delay is not None:
+        elif self._started:
+            now = time()
+            delays = []
+            if self._cycle and (tick := self._cycle.next_tick(now)) is not None:
                 # Recheck overdue offline units on reconnect and once a minute.
+                delays.append(tick or 60)
+            if self._cycle and self._airflow_check and self.drying:
+                delays.append(max(0.1, self._airflow_check - now))
+            tick = self._usage.next_tick(
+                now, self.settings[THRESHOLD] * 60, self._dry_after
+            )
+            if tick is not None:
+                delays.append(max(0.1, tick))
+            if delays:
                 self._cancel_tick = async_call_later(
-                    self.hass, delay or 60, self._changed
+                    self.hass, min(delays), self._changed
                 )
         for listener in list(self._listeners):
             listener()
@@ -397,10 +495,12 @@ class Controller:
                     self._airflow_check,
                     self.settings.copy(),
                 )
+            self._observe_usage(self.state)
             try:
                 yield
             finally:
                 try:
+                    self._observe_usage(self.state)
                     await self._persist()
                 except (HomeAssistantError, OSError):
                     # A user edit has no hardware side effects. Never roll back
@@ -483,10 +583,15 @@ class Controller:
             if not self._untouched(self._pending):
                 self._clear()
                 return
-            if saved:
+            if saved and state.state == _FAN:
+                # Already blowing at the user's request. Take over that run.
+                await self._check_feedback()
+            elif saved:
                 await self._dispatch(scheduled=scheduled)
             else:
                 self._clear()
+                # The coil stays wet and its record may be lost.
+                self._usage.reliable = False
                 await self._request_off(scheduled=scheduled)
         except Exception:
             if not self.drying:
@@ -612,7 +717,8 @@ class Controller:
             )
             self._pending = None
             if request.drying:
-                self._resume_mode = request.origin[0]
+                origin = request.origin[0]
+                self._resume_mode = self._usage.wet_mode if origin == _FAN else origin
                 await self._confirm_fan()
             else:
                 if request.target != "off":
@@ -709,6 +815,8 @@ class Controller:
                 return
             if self._owns(MILDEW):
                 if self.drying:
+                    # Wet time is forgotten only once the unit is seen off.
+                    self._usage.dried = True
                     await self._stop_drying(scheduled=True)
                 else:
                     self._clear()
