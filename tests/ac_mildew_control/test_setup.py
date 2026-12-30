@@ -95,6 +95,7 @@ async def test_preview_lifecycle(home):
         "button.ac_mildew_control_office_increase_timer",
         "button.ac_mildew_control_office_decrease_timer",
         "number.ac_mildew_control_office_adjust_step_minutes",
+        "number.ac_mildew_control_office_mildew_threshold_minutes",
     } == ids.keys()
     assert hass.states.is_state(CLIMATE, "cool")
     assert hass.states.is_state(ENABLED, "on")

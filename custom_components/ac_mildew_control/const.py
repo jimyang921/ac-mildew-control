@@ -15,8 +15,11 @@ MILDEW = "mildew"
 SHUTDOWN = "shutdown"
 MAX_MINUTES = 1440
 ADJUST_STEP = "adjust_step_minutes"
+THRESHOLD = "mildew_threshold_minutes"
+# Inclusive bounds of each whole-minute setting.
 DURATION_LIMITS = {
-    "mildew_minutes": MAX_MINUTES,
-    "shutdown_minutes": MAX_MINUTES,
-    ADJUST_STEP: MAX_MINUTES - 1,
+    "mildew_minutes": (1, MAX_MINUTES),
+    "shutdown_minutes": (1, MAX_MINUTES),
+    ADJUST_STEP: (1, MAX_MINUTES - 1),
+    THRESHOLD: (0, 120),
 }

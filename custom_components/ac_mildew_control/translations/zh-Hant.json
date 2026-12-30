@@ -110,6 +110,9 @@
       },
       "adjust_step_minutes": {
         "name": "倒數調整幅度"
+      },
+      "mildew_threshold_minutes": {
+        "name": "防霉啟動門檻"
       }
     },
     "binary_sensor": {

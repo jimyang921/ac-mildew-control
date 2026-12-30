@@ -11,6 +11,9 @@
     "number": {
       "adjust_step_minutes": {
         "default": "mdi:timer-edit-outline"
+      },
+      "mildew_threshold_minutes": {
+        "default": "mdi:water-percent-alert"
       }
     }
   },

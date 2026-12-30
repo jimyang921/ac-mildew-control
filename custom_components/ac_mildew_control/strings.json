@@ -110,6 +110,9 @@
       },
       "adjust_step_minutes": {
         "name": "Countdown adjustment step"
+      },
+      "mildew_threshold_minutes": {
+        "name": "Drying threshold"
       }
     },
     "binary_sensor": {

@@ -26,7 +26,7 @@ from homeassistant.helpers.start import async_at_started
 from homeassistant.helpers.storage import Store
 
 from .alerts import Alerts
-from .const import ADJUST_STEP, DOMAIN, DURATION_LIMITS, MILDEW, SHUTDOWN
+from .const import ADJUST_STEP, DOMAIN, DURATION_LIMITS, MILDEW, SHUTDOWN, THRESHOLD
 from .countdown import Countdown
 from .feedback import CONFIRM_SECONDS, Pending, signature
 from .sources import has_legacy_owner, is_proxy, resolve_source
@@ -38,6 +38,7 @@ _DEFAULTS = {
     "mildew_minutes": 120,
     "shutdown_minutes": 60,
     ADJUST_STEP: 60,
+    THRESHOLD: 10,
 }
 _FAN = "fan_only"
 
@@ -56,7 +57,7 @@ def _valid_setting(key: str, value: object) -> bool:
     return (
         key in DURATION_LIMITS
         and type(value) is int
-        and 1 <= value <= DURATION_LIMITS[key]
+        and DURATION_LIMITS[key][0] <= value <= DURATION_LIMITS[key][1]
     )
 
 
