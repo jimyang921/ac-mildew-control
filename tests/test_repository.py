@@ -22,6 +22,7 @@ def test_manifest_has_what_hacs_requires():
     for key in ("documentation", "issue_tracker", "codeowners", "name", "version"):
         assert manifest[key], key
     assert manifest["domain"] == SOURCE.name
+    assert manifest["categories"] == ["climate.heat_pumps_air_conditioning"]
     names = list(manifest)
     assert names[:2] == ["domain", "name"] and names[2:] == sorted(names[2:])
     assert [p.name for p in SOURCE.parent.iterdir() if p.is_dir()] == [SOURCE.name]

@@ -5,12 +5,16 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryNotReady
+from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import service
 from homeassistant.helpers.typing import ConfigType
 
 from .const import DOMAIN, MAX_MINUTES, MILDEW, PLATFORMS, SHUTDOWN
 from .controller import Controller, storage
 from .sources import is_proxy, resolve_source
+
+# Rooms are only added in the UI. Explain that to anyone who tries YAML.
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 
 def _signed_minutes(value: object) -> int:

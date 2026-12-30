@@ -260,3 +260,18 @@ async def test_deadlines_across_reload_and_pause(home, monkeypatch):
     await restart_after(3600)
     assert unit.calls.count(("mode", "off")) == 1
     await hass.config_entries.async_remove(entry.entry_id)
+
+
+async def test_yaml_setup_is_explained_and_creates_nothing(home):
+    """Rooms come from the UI, so YAML only leaves a repair notice."""
+    from homeassistant.helpers import issue_registry as ir
+    from homeassistant.setup import async_setup_component
+
+    hass, unit = home
+    await async_setup_component(hass, DOMAIN, {DOMAIN: {"source": SOURCE}})
+    await hass.async_block_till_done()
+    assert not hass.config_entries.async_entries(DOMAIN)
+    assert ir.async_get(hass).async_get_issue(
+        "homeassistant", f"config_entry_only_{DOMAIN}"
+    )
+    assert not unit.calls
