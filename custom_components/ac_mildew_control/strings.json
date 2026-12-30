@@ -10,7 +10,7 @@
           "name": "Display name"
         },
         "data_description": {
-          "source": "If you already use the V1 template, select its original climate entity.",
+          "source": "Choose the entity from the brand integration, not a template or another entity that wraps the same unit.",
           "name": "For example, Living room test"
         }
       },
