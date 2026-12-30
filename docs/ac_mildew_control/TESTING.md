@@ -1,6 +1,6 @@
 # AC Mildew Control（空調防霉控制）開發驗證
 
-從含有 `custom_components`、`tests` 和舊版 `blueprints` 的 Git 工作目錄執行。使用 Python 3.14.2 以上的 3.14 版。只需要本機，請不要將 pytest 指向家中正在運作的 HA。
+從含有 `custom_components` 和 `tests` 的 Git 工作目錄執行。使用 Python 3.14.2 以上的 3.14 版。只需要本機，請不要將 pytest 指向家中正在運作的 HA。
 
 ```bash
 python3.14 -m venv .venv-ac-mildew-control
@@ -11,7 +11,7 @@ ruff check custom_components/ac_mildew_control tests/ac_mildew_control
 ruff format --check custom_components/ac_mildew_control tests/ac_mildew_control
 ```
 
-測試在獨立暫存資料夾啟動 HA Core 基本服務和實體註冊表，載入 AC Mildew Control 與記憶體模擬冷氣。並存測試另外載入舊版的 `blueprints/template/JimHome/ac_control.yaml`。時間測試調整整合讀取的時間並卸載及重新載入設定項目，不會操作電腦時鐘、連入正式 HA 或真的等待兩小時。
+測試在獨立暫存資料夾啟動 HA Core 基本服務和實體註冊表，載入 AC Mildew Control 與記憶體模擬冷氣。並存測試另外載入 `tests/ac_mildew_control/fixtures/v1_ac_control.yaml`，這是 V1 Blueprint 的固定副本。時間測試調整整合讀取的時間並卸載及重新載入設定項目，不會操作電腦時鐘、連入正式 HA 或真的等待兩小時。
 
 名稱測試分別以英文及繁體中文建立裝置，核對整合名稱、裝置名稱、Domain、儲存鍵與 19 個實體。只在記憶體模擬冷氣上切換模擬與實控，確認裝置及實體識別維持不變。
 

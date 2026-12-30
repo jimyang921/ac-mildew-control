@@ -12,7 +12,8 @@ from homeassistant.setup import async_setup_component
 async def test_original_template_and_preview_share_no_actuators(home):
     hass, unit = home
     blueprint = Path("blueprints/template/JimHome/ac_control.yaml")
-    original = Path(__file__).resolve().parents[2] / blueprint
+    # A frozen copy. V1 itself is no longer part of this project.
+    original = Path(__file__).resolve().parent / "fixtures/v1_ac_control.yaml"
     target = Path(hass.config.path(str(blueprint)))
     target.parent.mkdir(parents=True, exist_ok=True)
     copyfile(original, target)
